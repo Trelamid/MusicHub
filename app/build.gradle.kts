@@ -23,6 +23,7 @@ android {
         isCoreLibraryDesugaringEnabled = true
     }
     buildFeatures { compose = true }
+    androidResources { generateLocaleConfig = true }
 }
 kotlin { jvmToolchain(17) }
 ksp { arg("room.schemaLocation", "${projectDir}/schemas") }

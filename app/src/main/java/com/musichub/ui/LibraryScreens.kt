@@ -1,5 +1,6 @@
 package com.musichub.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -18,6 +19,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -29,7 +32,6 @@ import com.musichub.core.SearchPage
 import com.musichub.core.TrackSort
 import com.musichub.core.sortTracks
 import com.musichub.core.Track
-import com.musichub.core.formatBytes
 import com.musichub.core.formatTime
 import com.musichub.core.nearbyPageIndices
 import com.musichub.data.SavedTrack
@@ -45,30 +47,30 @@ fun SearchScreen(query: String, onQuery: (String) -> Unit, onSearch: () -> Unit,
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         OutlinedTextField(query, onQuery, Modifier.weight(1f),
-            placeholder = { Text("Трек или исполнитель") }, singleLine = true,
+            placeholder = { Text(stringResource(R.string.search_hint)) }, singleLine = true,
             shape = RoundedCornerShape(18.dp), leadingIcon = { HubIcon(R.drawable.ic_search, null) },
             trailingIcon = if (query.isNotEmpty()) {
-                { IconButton(onClick = { onQuery("") }) { HubIcon(R.drawable.ic_close, "Очистить") } }
+                { IconButton(onClick = { onQuery("") }) { HubIcon(R.drawable.ic_close, stringResource(R.string.search_clear)) } }
             } else null,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { submit() }))
         FilledIconButton(onClick = submit, enabled = query.isNotBlank(), modifier = Modifier.size(52.dp)) {
-            HubIcon(R.drawable.ic_search, "Найти")
+            HubIcon(R.drawable.ic_search, stringResource(R.string.search_submit))
         }
     }
     when (state) {
-        SearchState.Initial -> EmptyState("Найдите музыку", "Введите название трека или исполнителя.", R.drawable.ic_search)
+        SearchState.Initial -> EmptyState(stringResource(R.string.search_initial_title), stringResource(R.string.search_initial_body), R.drawable.ic_search)
         SearchState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator()
         }
-        SearchState.Offline -> EmptyState("Нет подключения", "Сохранённые треки доступны офлайн.", R.drawable.ic_download, onRetry)
-        SearchState.Failed -> EmptyState("Ошибка поиска", "Проверьте соединение и повторите запрос.", R.drawable.ic_search, onRetry)
+        SearchState.Offline -> EmptyState(stringResource(R.string.search_offline_title), stringResource(R.string.search_offline_body), R.drawable.ic_download, onRetry)
+        SearchState.Failed -> EmptyState(stringResource(R.string.search_failed_title), stringResource(R.string.search_failed_body), R.drawable.ic_search, onRetry)
         is SearchState.Results -> if (state.page.tracks.isEmpty()) {
-            EmptyState("Ничего не найдено", "Попробуйте другой запрос.", R.drawable.ic_search)
+            EmptyState(stringResource(R.string.search_empty_title), stringResource(R.string.search_empty_body), R.drawable.ic_search)
         } else {
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp),
                 horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("На странице", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Text(stringResource(R.string.search_on_page), Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.labelMedium)
                 TrackSortMenu(order, SEARCH_SORTS, search = true, onSort = onSort)
             }
@@ -94,7 +96,7 @@ private fun SearchPagination(page: SearchPage, loading: Boolean, onPage: (Int) -
             }
         }
         val first = page.index * page.size + 1
-        Text("Страница " + (page.index + 1) + " · " + first + "–" + (first + page.tracks.size - 1),
+        Text(stringResource(R.string.search_page_range, page.index + 1, first, first + page.tracks.size - 1),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 24.dp))
     }
@@ -109,13 +111,13 @@ fun SavedScreen(saved: List<SavedTrack>, currentId: String?, animatePlayback: Bo
         horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         Surface(modifier = Modifier.weight(1f, fill = false),
             shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-            Text("Треков: " + saved.size + " · " + formatBytes(totalSize, total = true),
+            Text(pluralStringResource(R.plurals.library_summary, saved.size, saved.size, localizedBytes(totalSize, total = true)),
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                 style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
         }
         if (saved.isNotEmpty()) TrackSortMenu(order, LIBRARY_SORTS, search = false, onSort = onSort, compact = true)
     }
-    if (saved.isEmpty()) EmptyState("Медиатека пуста", "Сохраните любимую музыку в плеере.", R.drawable.ic_download)
+    if (saved.isEmpty()) EmptyState(stringResource(R.string.library_empty_title), stringResource(R.string.library_empty_body), R.drawable.ic_download)
     else {
         val ordered = remember(saved, order) {
             sortTracks(saved, order, SavedTrack::track, SavedTrack::savedAt).map { it.track() }
@@ -134,23 +136,23 @@ private fun TrackSortMenu(order: TrackSort, options: List<TrackSort>, search: Bo
     Box {
         if (compact) {
             IconButton(onClick = { expanded = true }) {
-                HubIcon(R.drawable.ic_sort, "Сортировка: " + sortLabel(order, search))
+                HubIcon(R.drawable.ic_sort, stringResource(R.string.sort_description, stringResource(sortLabel(order, search))))
             }
         } else {
             OutlinedButton(onClick = { expanded = true }) {
                 HubIcon(R.drawable.ic_sort, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text(sortLabel(order, search), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(sortLabel(order, search)), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             options.forEach { option ->
-                DropdownMenuItem(text = { Text(sortLabel(option, search)) },
+                DropdownMenuItem(text = { Text(stringResource(sortLabel(option, search))) },
                     onClick = {
                         expanded = false
                         if (option != order) onSort(option)
                     }, trailingIcon = {
-                        if (option == order) HubIcon(R.drawable.ic_check, "Выбрано",
+                        if (option == order) HubIcon(R.drawable.ic_check, stringResource(R.string.sort_selected),
                             tint = MaterialTheme.colorScheme.primary)
                     })
             }
@@ -158,11 +160,12 @@ private fun TrackSortMenu(order: TrackSort, options: List<TrackSort>, search: Bo
     }
 }
 
-private fun sortLabel(order: TrackSort, search: Boolean): String = when (order) {
-    TrackSort.ORIGINAL -> if (search) "Релевантность" else "Сначала новые"
-    TrackSort.DURATION_ASC -> "Длительность ↑"
-    TrackSort.DURATION_DESC -> "Длительность ↓"
-    TrackSort.SAVED_OLDEST -> "Сначала старые"
+@StringRes
+private fun sortLabel(order: TrackSort, search: Boolean): Int = when (order) {
+    TrackSort.ORIGINAL -> if (search) R.string.sort_relevance else R.string.sort_newest
+    TrackSort.DURATION_ASC -> R.string.sort_duration_asc
+    TrackSort.DURATION_DESC -> R.string.sort_duration_desc
+    TrackSort.SAVED_OLDEST -> R.string.sort_oldest
 }
 
 @Composable
@@ -198,13 +201,13 @@ private fun TrackList(tracks: List<Track>, saved: Map<String, SavedTrack>, curre
                     if (!showSize && local != null) Row(verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         HubIcon(R.drawable.ic_check, null, Modifier.size(14.dp), scheme.primary)
-                        Text("Сохранено", color = scheme.primary, style = MaterialTheme.typography.labelSmall)
+                        Text(stringResource(R.string.track_saved), color = scheme.primary, style = MaterialTheme.typography.labelSmall)
                     }
                 }
                 Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(formatTime(track.durationMs), color = scheme.onSurfaceVariant,
                         style = MaterialTheme.typography.labelMedium)
-                    if (showSize && local != null) Text(formatBytes(local.sizeBytes),
+                    if (showSize && local != null) Text(localizedBytes(local.sizeBytes),
                         color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 }
             }

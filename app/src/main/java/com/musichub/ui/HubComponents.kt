@@ -29,8 +29,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -38,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.musichub.R
 import com.musichub.core.Track
+import com.musichub.core.formatBytes
 import com.musichub.musicHub
 import kotlin.math.PI
 import kotlin.math.sin
@@ -47,6 +50,12 @@ fun HubIcon(@DrawableRes icon: Int, description: String?, modifier: Modifier = M
             tint: Color = LocalContentColor.current) {
     Icon(painterResource(icon), description, modifier, tint)
 }
+
+/** Formats a byte count with the current locale and localized unit labels. */
+@Composable
+fun localizedBytes(bytes: Long, total: Boolean = false): String =
+    formatBytes(bytes, total, LocalConfiguration.current.locales[0],
+        stringResource(R.string.unit_megabytes), stringResource(R.string.unit_gigabytes))
 
 @Composable
 fun Artwork(track: Track, saved: Boolean, modifier: Modifier = Modifier,
@@ -62,7 +71,7 @@ fun Artwork(track: Track, saved: Boolean, modifier: Modifier = Modifier,
     Box(modifier.clip(RoundedCornerShape(corner)).background(
         Brush.linearGradient(listOf(scheme.primaryContainer, scheme.surfaceContainerHigh))),
         contentAlignment = Alignment.Center) {
-        if (image != null) Image(image.asImageBitmap(), if (large) "Обложка трека" else null, Modifier.fillMaxSize(),
+        if (image != null) Image(image.asImageBitmap(), if (large) stringResource(R.string.artwork_description) else null, Modifier.fillMaxSize(),
             contentScale = ContentScale.Crop)
         else HubIcon(R.drawable.ic_wave, null, Modifier.size(if (large) 64.dp else 24.dp),
             tint = scheme.onPrimaryContainer)
@@ -78,8 +87,9 @@ fun PlaybackIndicator(running: Boolean, modifier: Modifier = Modifier.size(24.dp
             animationSpec = infiniteRepeatable(tween(1_200, easing = LinearEasing)), label = "bars")
     } else null
     val color = if (running) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    val description = stringResource(if (running) R.string.playback_indicator_playing else R.string.playback_indicator_current)
     Canvas(modifier.semantics {
-        contentDescription = if (running) "Воспроизводится" else "Текущий трек"
+        contentDescription = description
     }) {
         val gap = size.width / 13f
         val width = (size.width - 4 * gap) / 5
@@ -108,7 +118,7 @@ fun EmptyState(title: String, description: String, @DrawableRes icon: Int,
             Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
             Text(description, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
-            retry?.let { OutlinedButton(onClick = it) { Text("Повторить") } }
+            retry?.let { OutlinedButton(onClick = it) { Text(stringResource(R.string.common_retry)) } }
         }
     }
 }

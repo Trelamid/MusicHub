@@ -28,10 +28,17 @@ fun estimateBytes(bitrateKbps: Int, durationMs: Long): Long? {
     return durationMs * bitrateKbps / 8
 }
 
-fun formatBytes(bytes: Long, total: Boolean = false): String {
+/** Defaults keep the original Russian output; the app passes its current locale and unit labels. */
+fun formatBytes(
+    bytes: Long,
+    total: Boolean = false,
+    locale: Locale = Locale.forLanguageTag("ru-RU"),
+    megabytes: String = "МБ",
+    gigabytes: String = "ГБ"
+): String {
     val mb = bytes.coerceAtLeast(0) / (1024.0 * 1024.0)
-    return if (total && mb >= 1024) String.format(Locale.forLanguageTag("ru-RU"), "%.1f ГБ", mb / 1024)
-    else String.format(Locale.forLanguageTag("ru-RU"), "%.1f МБ", mb)
+    return if (total && mb >= 1024) String.format(locale, "%.1f %s", mb / 1024, gigabytes)
+    else String.format(locale, "%.1f %s", mb, megabytes)
 }
 
 fun formatTime(ms: Long): String {

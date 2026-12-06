@@ -55,7 +55,8 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
             val queuedAt = inputData.getLong("queuedAt", System.currentTimeMillis())
             log("download.started", extra = mapOf("queueMs" to (System.currentTimeMillis() - queuedAt).coerceAtLeast(0),
                 "attempt" to runAttemptCount.toLong()))
-            manager.createNotificationChannel(NotificationChannel("downloads", "Загрузки", NotificationManager.IMPORTANCE_LOW))
+            manager.createNotificationChannel(NotificationChannel("downloads",
+                applicationContext.getString(R.string.download_channel_name), NotificationManager.IMPORTANCE_LOW))
             setForeground(foreground(track.title))
             val part = app.library.temporaryFile(track.id)
             temporary = part
@@ -211,7 +212,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
 
     private fun notification(title: String) = NotificationCompat.Builder(applicationContext, "downloads")
         .setSmallIcon(R.drawable.ic_music).setContentTitle(title)
-        .setContentText("Сохранение аудио").setOngoing(true).setOnlyAlertOnce(true)
+        .setContentText(applicationContext.getString(R.string.download_notification_text)).setOngoing(true).setOnlyAlertOnce(true)
         .setProgress(100, snapshot().percent.coerceAtLeast(0), snapshot().percent < 0).build()
 
     private fun foreground(title: String): ForegroundInfo =

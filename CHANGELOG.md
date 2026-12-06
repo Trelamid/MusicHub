@@ -1,5 +1,10 @@
 # MusicHub — история изменений
 
+## Unreleased
+
+- Adds English localization (#1). All UI text now lives in Android string resources: Russian remains the default (`values/`) and English is provided in `values-en/`. The app follows the system language, and on Android 13+ the language can be chosen per app (Settings → Apps → MusicHub → Language). File sizes are formatted for the current locale.
+- Adds English versions of the README, requirements and release docs, with a Russian | English switcher at the top of each.
+
 ## Version 0.2.11
 
 - Removes the playback-buffering progress bar entirely for saved tracks. Until the saved library has loaded, the indicator also remains hidden. Online tracks retain the 350 ms grace period. Playback errors, real decoder buffering, seeking and download progress are unchanged.

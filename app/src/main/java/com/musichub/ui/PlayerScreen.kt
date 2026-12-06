@@ -8,6 +8,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -31,16 +32,16 @@ fun MiniPlayer(state: PlaybackUi, saved: Boolean, animatePlayback: Boolean,
             Column(Modifier.weight(1f)) {
                 Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
-                Text(if (state.error) "Ошибка воспроизведения" else track.channel,
+                Text(if (state.error) stringResource(R.string.player_error_short) else track.channel,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall,
                     color = if (state.error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
             }
             PlaybackIndicator(animatePlayback, Modifier.size(24.dp, 18.dp))
             IconButton(onClick = toggle) {
                 HubIcon(if (state.playing) R.drawable.ic_pause else R.drawable.ic_play,
-                    if (state.playing) "Пауза" else "Воспроизвести")
+                    stringResource(if (state.playing) R.string.player_pause else R.string.player_play))
             }
-            IconButton(onClick = next, enabled = state.next) { HubIcon(R.drawable.ic_next, "Следующий трек") }
+            IconButton(onClick = next, enabled = state.next) { HubIcon(R.drawable.ic_next, stringResource(R.string.player_next)) }
         }
     }
 }
@@ -50,7 +51,7 @@ fun PlayerScreen(state: PlaybackUi, controller: MediaController?, saved: Map<Str
                  model: MusicViewModel, libraryLoaded: Boolean) {
     val track = state.track
     if (track == null || controller == null) {
-        EmptyState("Выберите трек", "Найдите музыку или откройте медиатеку.", R.drawable.ic_wave)
+        EmptyState(stringResource(R.string.player_empty_title), stringResource(R.string.player_empty_body), R.drawable.ic_wave)
         return
     }
     val savedTrack = saved[track.id]
@@ -70,7 +71,7 @@ fun PlayerScreen(state: PlaybackUi, controller: MediaController?, saved: Map<Str
             if (libraryLoaded && shouldIndicateBuffering(savedTrack != null, state.buffering, state.error)) {
                 BufferingIndicator(track.id)
             }
-            if (state.error) Text("Не удалось воспроизвести трек. Нажмите воспроизведение для повтора.",
+            if (state.error) Text(stringResource(R.string.player_error),
                 color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
             key(track.id) {
                 SavePanel(track, savedTrack, !state.buffering && state.playing, model)
@@ -112,26 +113,27 @@ private fun SeekControls(state: PlaybackUi, controller: MediaController) {
 @Composable
 private fun PlaybackControls(state: PlaybackUi, controller: MediaController) {
     val scheme = MaterialTheme.colorScheme
-    val repeatLabel = when (state.repeat) {
-        Player.REPEAT_MODE_ONE -> "Повтор одного"
-        Player.REPEAT_MODE_ALL -> "Повтор всех"
-        else -> "Повтор выключен"
-    }
+    val repeatLabel = stringResource(when (state.repeat) {
+        Player.REPEAT_MODE_ONE -> R.string.player_repeat_one
+        Player.REPEAT_MODE_ALL -> R.string.player_repeat_all
+        else -> R.string.player_repeat_off
+    })
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = { controller.shuffleModeEnabled = !state.shuffle }) {
-            HubIcon(R.drawable.ic_shuffle, if (state.shuffle) "Перемешивание включено" else "Перемешивание выключено",
+            HubIcon(R.drawable.ic_shuffle,
+                stringResource(if (state.shuffle) R.string.player_shuffle_on else R.string.player_shuffle_off),
                 tint = if (state.shuffle) scheme.primary else scheme.onSurfaceVariant)
         }
         IconButton(onClick = { controller.seekToPreviousMediaItem() }, enabled = state.previous) {
-            HubIcon(R.drawable.ic_previous, "Предыдущий трек", Modifier.size(30.dp))
+            HubIcon(R.drawable.ic_previous, stringResource(R.string.player_previous), Modifier.size(30.dp))
         }
         FilledIconButton(onClick = controller::togglePlayback, modifier = Modifier.size(72.dp)) {
             HubIcon(if (state.playing) R.drawable.ic_pause else R.drawable.ic_play,
-                if (state.playing) "Пауза" else "Воспроизвести", Modifier.size(34.dp))
+                stringResource(if (state.playing) R.string.player_pause else R.string.player_play), Modifier.size(34.dp))
         }
         IconButton(onClick = { controller.seekToNextMediaItem() }, enabled = state.next) {
-            HubIcon(R.drawable.ic_next, "Следующий трек", Modifier.size(30.dp))
+            HubIcon(R.drawable.ic_next, stringResource(R.string.player_next), Modifier.size(30.dp))
         }
         IconButton(onClick = { controller.repeatMode = (state.repeat + 1) % 3 }) {
             HubIcon(if (state.repeat == Player.REPEAT_MODE_ONE) R.drawable.ic_repeat_one else R.drawable.ic_repeat,

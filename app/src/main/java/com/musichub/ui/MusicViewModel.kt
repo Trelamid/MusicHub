@@ -16,6 +16,7 @@ import com.musichub.core.nearbyPageIndices
 import com.musichub.core.estimateBytes
 import com.musichub.data.AppTheme
 import com.musichub.extractor.YouTube
+import com.musichub.R
 import com.musichub.musicHub
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -43,7 +44,8 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     val search = _search.asStateFlow()
     val saved = app.library.tracks
     val settings = app.settings.values
-    private val _message = MutableStateFlow<String?>(null)
+    /** Snackbar text as a @StringRes id, resolved in Compose so it follows the current locale. */
+    private val _message = MutableStateFlow<Int?>(null)
     val message = _message.asStateFlow()
 
     fun search(query: String, size: Int) {
@@ -97,7 +99,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                     error = error)
                 if (previous != null) {
                     _search.value = previous.copy(loading = false)
-                    _message.value = if (online()) "Не удалось загрузить страницу" else "Нет подключения к интернету"
+                    _message.value = if (online()) R.string.message_page_failed else R.string.message_offline
                 } else {
                     _search.value = if (online()) SearchState.Failed else SearchState.Offline
                 }
@@ -111,7 +113,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             app.downloads.save(track)
         } catch (error: Exception) {
             app.diagnostics.log("download.enqueue.failed", error = error)
-            _message.value = "Не удалось поставить загрузку в очередь"
+            _message.value = R.string.message_enqueue_failed
         }
     }
 
@@ -136,7 +138,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 throw error
             } catch (error: Exception) {
                 app.diagnostics.log("library.remove.failed", error = error)
-                _message.value = "Не удалось удалить трек"
+                _message.value = R.string.message_remove_failed
             }
         }
     }
@@ -157,12 +159,12 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
     fun exportLogs(uri: Uri) = settingAction {
         app.diagnostics.export(uri)
-        _message.value = "Логи экспортированы"
+        _message.value = R.string.message_logs_exported
     }
 
     fun clearLogs() = settingAction {
         app.diagnostics.clear()
-        _message.value = "Логи очищены"
+        _message.value = R.string.message_logs_cleared
     }
 
     private fun settingAction(action: suspend () -> Unit) {
@@ -173,7 +175,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 throw error
             } catch (error: Exception) {
                 app.diagnostics.log("settings.failed", error = error)
-                _message.value = "Не удалось выполнить операцию"
+                _message.value = R.string.message_action_failed
             }
         }
     }

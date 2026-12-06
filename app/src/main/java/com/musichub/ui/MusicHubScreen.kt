@@ -1,6 +1,7 @@
 package com.musichub.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -8,6 +9,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -21,10 +23,10 @@ import com.musichub.data.AppSettings
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
-private enum class Tab(val title: String, val heading: String, val icon: Int) {
-    SEARCH("Поиск", "MusicHub", R.drawable.ic_search),
-    PLAYER("Плеер", "Сейчас играет", R.drawable.ic_wave),
-    SAVED("Сохранённые", "Медиатека", R.drawable.ic_download)
+private enum class Tab(@param:StringRes val title: Int, @param:StringRes val heading: Int, val icon: Int) {
+    SEARCH(R.string.tab_search, R.string.app_name, R.drawable.ic_search),
+    PLAYER(R.string.tab_player, R.string.heading_player, R.drawable.ic_wave),
+    SAVED(R.string.tab_saved, R.string.heading_saved, R.drawable.ic_download)
 }
 
 @Composable
@@ -65,8 +67,9 @@ fun MusicHubScreen(controller: MediaController?, connectionFailed: Boolean, mode
             }
         }
     }
+    val messageText = message?.let { stringResource(it) }
     LaunchedEffect(message) {
-        message?.let {
+        messageText?.let {
             snackbar.showSnackbar(it)
             model.clearMessage()
         }
@@ -77,7 +80,7 @@ fun MusicHubScreen(controller: MediaController?, connectionFailed: Boolean, mode
             containerColor = Color.Transparent,
             contentColor = MaterialTheme.colorScheme.onBackground,
             topBar = {
-                HubHeader(if (settingsOpen) "Настройки" else tab.heading, settingsOpen) {
+                HubHeader(stringResource(if (settingsOpen) R.string.settings_title else tab.heading), settingsOpen) {
                     settingsOpen = !settingsOpen
                 }
             },
@@ -92,7 +95,7 @@ fun MusicHubScreen(controller: MediaController?, connectionFailed: Boolean, mode
                     NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
                         Tab.entries.forEach { entry ->
                             NavigationBarItem(selected = tab == entry, onClick = { tab = entry },
-                                icon = { HubIcon(entry.icon, null) }, label = { Text(entry.title) },
+                                icon = { HubIcon(entry.icon, null) }, label = { Text(stringResource(entry.title)) },
                                 colors = NavigationBarItemDefaults.colors(
                                     indicatorColor = MaterialTheme.colorScheme.primaryContainer,
                                     selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -103,7 +106,7 @@ fun MusicHubScreen(controller: MediaController?, connectionFailed: Boolean, mode
             }
         ) { padding ->
             Column(Modifier.fillMaxSize().padding(padding)) {
-                if (connectionFailed) Text("Ошибка подключения к плееру", Modifier.padding(16.dp),
+                if (connectionFailed) Text(stringResource(R.string.player_connection_error), Modifier.padding(16.dp),
                     color = MaterialTheme.colorScheme.error)
                 if (settingsOpen) SettingsScreen(settings, model)
                 else when (tab) {
@@ -130,10 +133,10 @@ private fun HubHeader(title: String, settings: Boolean, action: () -> Unit) {
     Surface(color = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground) {
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            if (settings) IconButton(onClick = action) { HubIcon(R.drawable.ic_back, "Назад") }
+            if (settings) IconButton(onClick = action) { HubIcon(R.drawable.ic_back, stringResource(R.string.action_back)) }
             Text(title, Modifier.weight(1f).padding(start = if (settings) 4.dp else 8.dp),
                 style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-            if (!settings) IconButton(onClick = action) { HubIcon(R.drawable.ic_settings, "Настройки") }
+            if (!settings) IconButton(onClick = action) { HubIcon(R.drawable.ic_settings, stringResource(R.string.settings_title)) }
         }
     }
 }

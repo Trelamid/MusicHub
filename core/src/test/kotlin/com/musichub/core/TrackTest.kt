@@ -30,6 +30,9 @@ class TrackTest {
         assertEquals("1023,0 МБ", formatBytes(1023L * 1024 * 1024))
         assertEquals("1024,0 МБ", formatBytes(1024L * 1024 * 1024))
         assertEquals("1,0 ГБ", formatBytes(1024L * 1024 * 1024, total = true))
+        assertEquals("4.2 MB", formatBytes(4_404_019, locale = java.util.Locale.ENGLISH, megabytes = "MB", gigabytes = "GB"))
+        assertEquals("1.0 GB", formatBytes(1024L * 1024 * 1024, total = true, locale = java.util.Locale.ENGLISH,
+            megabytes = "MB", gigabytes = "GB"))
     }
 
     @Test fun durations() {

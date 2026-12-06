@@ -16,6 +16,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
@@ -23,14 +25,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.work.WorkInfo
 import com.musichub.R
 import com.musichub.core.Track
-import com.musichub.core.formatBytes
 import com.musichub.core.formatTime
 import com.musichub.data.SavedTrack
 import com.musichub.download.DownloadPhase
 import com.musichub.download.DownloadReport
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
-import java.util.Locale
 
 @Composable
 fun SavePanel(track: Track, saved: SavedTrack?, ready: Boolean, model: MusicViewModel) {
@@ -64,17 +64,21 @@ fun SavePanel(track: Track, saved: SavedTrack?, ready: Boolean, model: MusicView
             } else if (active == null) {
                 if (failed) Text(
                     when {
-                        report.accessReason.isNotEmpty() -> "YouTube не предоставил аудио" +
-                            (report.accessStatus.takeUnless { it.isEmpty() || it == "UNKNOWN" }?.let { " · " + it } ?: "")
-                        report.httpStatus >= 400 -> "Не удалось сохранить трек · HTTP " + report.httpStatus
-                        else -> "Не удалось сохранить трек"
+                        report.accessReason.isNotEmpty() ->
+                            report.accessStatus.takeUnless { it.isEmpty() || it == "UNKNOWN" }
+                                ?.let { stringResource(R.string.save_failed_access_status, it) }
+                                ?: stringResource(R.string.save_failed_access)
+                        report.httpStatus >= 400 -> stringResource(R.string.save_failed_http, report.httpStatus)
+                        else -> stringResource(R.string.save_failed)
                     },
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
                     color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
                 Button(onClick = save, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).heightIn(min = 48.dp)) {
                     HubIcon(R.drawable.ic_download, null)
                     Spacer(Modifier.width(8.dp))
-                    Text(if (failed) "Повторить" else estimate?.let { "Сохранить · ~" + formatBytes(it) } ?: "Сохранить")
+                    Text(if (failed) stringResource(R.string.common_retry)
+                        else estimate?.let { stringResource(R.string.save_action_estimate, localizedBytes(it)) }
+                            ?: stringResource(R.string.save_action))
                 }
             }
             AnimatedVisibility(
@@ -85,7 +89,7 @@ fun SavePanel(track: Track, saved: SavedTrack?, ready: Boolean, model: MusicView
                 Column(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (completed && report.phase != DownloadPhase.DONE) {
-                        Text("Статистика загрузки недоступна", style = MaterialTheme.typography.bodySmall,
+                        Text(stringResource(R.string.save_stats_unavailable), style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } else DownloadDetails(report, active != null, failed)
                 }
@@ -98,22 +102,24 @@ fun SavePanel(track: Track, saved: SavedTrack?, ready: Boolean, model: MusicView
 private fun SavedHeader(bytes: Long, completed: Boolean, expanded: Boolean,
                         toggle: () -> Unit, remove: () -> Unit) {
     val rotation by animateFloatAsState(if (expanded) 180f else 0f, label = "downloadDetailsChevron")
+    val toggleLabel = stringResource(if (expanded) R.string.save_stats_hide else R.string.save_stats_show)
+    val expansionState = stringResource(if (expanded) R.string.save_state_expanded else R.string.save_state_collapsed)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-            .clickable(enabled = completed, onClickLabel = if (expanded) "Скрыть статистику" else "Показать статистику",
+            .clickable(enabled = completed, onClickLabel = toggleLabel,
                 onClick = toggle)
-            .semantics { if (completed) stateDescription = if (expanded) "Раскрыто" else "Свёрнуто" }
+            .semantics { if (completed) stateDescription = expansionState }
             .heightIn(min = 48.dp).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             HubIcon(R.drawable.ic_check, null, tint = MaterialTheme.colorScheme.primary)
-            Text("Сохранено · " + formatBytes(bytes), Modifier.weight(1f),
+            Text(stringResource(R.string.save_saved_size, localizedBytes(bytes)), Modifier.weight(1f),
                 style = MaterialTheme.typography.labelLarge)
             if (completed) HubIcon(R.drawable.ic_chevron_down, null, Modifier.size(20.dp).rotate(rotation),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         IconButton(onClick = remove, enabled = completed) {
-            HubIcon(R.drawable.ic_delete, "Удалить трек")
+            HubIcon(R.drawable.ic_delete, stringResource(R.string.save_delete))
         }
     }
 }
@@ -132,17 +138,17 @@ private fun DownloadDetails(report: DownloadReport, active: Boolean, failed: Boo
         (extra >= 3_000 || (report.speed == 0L && report.downloadMs >= 3_000 && report.bytes < report.total))
     val speed = if (stalled) 0 else report.speed
     val eta = if (stalled) -1 else report.etaMs
-    val status = when (report.phase) {
-        DownloadPhase.QUEUED -> "Ожидание сети или очереди"
-        DownloadPhase.RESOLVING -> "Получение ссылки"
-        DownloadPhase.CONNECTING -> "Подключение к серверу"
-        DownloadPhase.TRANSFERRING -> if (stalled) "Ожидание данных" else "Загрузка аудио"
-        DownloadPhase.SAVING -> "Запись на устройство"
-        DownloadPhase.ARTWORK -> "Сохранение обложки"
-        DownloadPhase.DONE -> "Загрузка завершена"
-    }
+    val status = stringResource(when (report.phase) {
+        DownloadPhase.QUEUED -> R.string.download_phase_queued
+        DownloadPhase.RESOLVING -> R.string.download_phase_resolving
+        DownloadPhase.CONNECTING -> R.string.download_phase_connecting
+        DownloadPhase.TRANSFERRING -> if (stalled) R.string.download_phase_stalled else R.string.download_phase_transferring
+        DownloadPhase.SAVING -> R.string.download_phase_saving
+        DownloadPhase.ARTWORK -> R.string.download_phase_artwork
+        DownloadPhase.DONE -> R.string.download_phase_done
+    })
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Text(if (failed) "Этап: " + status else status, style = MaterialTheme.typography.labelLarge)
+        Text(if (failed) stringResource(R.string.download_failed_phase, status) else status, style = MaterialTheme.typography.labelLarge)
         if (active && report.percent >= 0 && report.phase >= DownloadPhase.TRANSFERRING) {
             Text(report.percent.toString() + "%", style = MaterialTheme.typography.labelLarge)
         }
@@ -153,20 +159,23 @@ private fun DownloadDetails(report: DownloadReport, active: Boolean, failed: Boo
         else LinearProgressIndicator(Modifier.fillMaxWidth())
     }
     if (report.phase != DownloadPhase.QUEUED) {
-        Text(formatBytes(report.bytes) + " / " + if (report.total > 0) formatBytes(report.total) else "—",
+        Text(localizedBytes(report.bytes) + " / " + if (report.total > 0) localizedBytes(report.total) else "—",
             style = MaterialTheme.typography.bodyMedium)
         if (report.strategy.isNotEmpty()) {
-            MetricRow("Режим", if (report.strategy == "range") "Блоки · " + report.streams + " пот." else "Один поток")
-            MetricRow("Из кэша / ранее скачано", formatBytes(report.reusedBytes))
-            MetricRow("Передано по сети", formatBytes(report.networkBytes))
+            MetricRow(stringResource(R.string.download_metric_mode),
+                if (report.strategy == "range") pluralStringResource(R.plurals.download_mode_range, report.streams, report.streams)
+                else stringResource(R.string.download_mode_single))
+            MetricRow(stringResource(R.string.download_metric_reused), localizedBytes(report.reusedBytes))
+            MetricRow(stringResource(R.string.download_metric_network), localizedBytes(report.networkBytes))
         }
-        MetricRow(if (report.phase == DownloadPhase.DONE) "Средняя скорость сети" else "Скорость сети",
-            String.format(Locale.forLanguageTag("ru-RU"), "%.2f МБ/с", speed / (1024.0 * 1024.0)))
+        MetricRow(stringResource(if (report.phase == DownloadPhase.DONE) R.string.download_metric_average_speed
+            else R.string.download_metric_speed),
+            stringResource(R.string.download_speed_value, speed / (1024.0 * 1024.0)))
         if (active && report.phase == DownloadPhase.TRANSFERRING)
-            MetricRow("Осталось", if (eta >= 0) formatTime(eta) else "—")
-        MetricRow("Получение ссылки", seconds(report.resolveMs + if (report.phase == DownloadPhase.RESOLVING) extra else 0))
-        MetricRow("Подключение", seconds(report.connectMs + if (report.phase == DownloadPhase.CONNECTING) extra else 0))
-        MetricRow("Скачивание", seconds(report.downloadMs + if (report.phase == DownloadPhase.TRANSFERRING) extra else 0))
+            MetricRow(stringResource(R.string.download_metric_remaining), if (eta >= 0) formatTime(eta) else "—")
+        MetricRow(stringResource(R.string.download_metric_resolve), seconds(report.resolveMs + if (report.phase == DownloadPhase.RESOLVING) extra else 0))
+        MetricRow(stringResource(R.string.download_metric_connect), seconds(report.connectMs + if (report.phase == DownloadPhase.CONNECTING) extra else 0))
+        MetricRow(stringResource(R.string.download_metric_download), seconds(report.downloadMs + if (report.phase == DownloadPhase.TRANSFERRING) extra else 0))
     }
 }
 
@@ -178,4 +187,5 @@ private fun MetricRow(label: String, value: String) {
     }
 }
 
-private fun seconds(ms: Long): String = String.format(Locale.forLanguageTag("ru-RU"), "%.1f с", ms / 1_000.0)
+@Composable
+private fun seconds(ms: Long): String = stringResource(R.string.download_seconds, ms / 1_000.0)

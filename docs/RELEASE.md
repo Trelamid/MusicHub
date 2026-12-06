@@ -1,3 +1,5 @@
+**Русский** | [English](RELEASE.en.md)
+
 # MusicHub — релизный APK для RuStore
 
 [← На главную](../README.md)

@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">MusicHub</string>
+
+    <!-- Navigation and header -->
+    <string name="tab_search">Поиск</string>
+    <string name="tab_player">Плеер</string>
+    <string name="tab_saved">Сохранённые</string>
+    <string name="heading_player">Сейчас играет</string>
+    <string name="heading_saved">Медиатека</string>
+    <string name="settings_title">Настройки</string>
+    <string name="action_back">Назад</string>
+    <string name="player_connection_error">Ошибка подключения к плееру</string>
+
+    <!-- Common -->
+    <string name="common_retry">Повторить</string>
+    <string name="common_cancel">Отмена</string>
+    <string name="unit_megabytes">МБ</string>
+    <string name="unit_gigabytes">ГБ</string>
+
+    <!-- Snackbar messages -->
+    <string name="message_page_failed">Не удалось загрузить страницу</string>
+    <string name="message_offline">Нет подключения к интернету</string>
+    <string name="message_enqueue_failed">Не удалось поставить загрузку в очередь</string>
+    <string name="message_remove_failed">Не удалось удалить трек</string>
+    <string name="message_logs_exported">Логи экспортированы</string>
+    <string name="message_logs_cleared">Логи очищены</string>
+    <string name="message_action_failed">Не удалось выполнить операцию</string>
+
+    <!-- Search -->
+    <string name="search_hint">Трек или исполнитель</string>
+    <string name="search_clear">Очистить</string>
+    <string name="search_submit">Найти</string>
+    <string name="search_initial_title">Найдите музыку</string>
+    <string name="search_initial_body">Введите название трека или исполнителя.</string>
+    <string name="search_offline_title">Нет подключения</string>
+    <string name="search_offline_body">Сохранённые треки доступны офлайн.</string>
+    <string name="search_failed_title">Ошибка поиска</string>
+    <string name="search_failed_body">Проверьте соединение и повторите запрос.</string>
+    <string name="search_empty_title">Ничего не найдено</string>
+    <string name="search_empty_body">Попробуйте другой запрос.</string>
+    <string name="search_on_page">На странице</string>
+    <string name="search_page_range">Страница %1$d · %2$d–%3$d</string>
+
+    <!-- Library -->
+    <plurals name="library_summary">
+        <item quantity="one">%1$d трек · %2$s</item>
+        <item quantity="few">%1$d трека · %2$s</item>
+        <item quantity="many">%1$d треков · %2$s</item>
+        <item quantity="other">%1$d трека · %2$s</item>
+    </plurals>
+    <string name="library_empty_title">Медиатека пуста</string>
+    <string name="library_empty_body">Сохраните любимую музыку в плеере.</string>
+    <string name="track_saved">Сохранено</string>
+
+    <!-- Sorting -->
+    <string name="sort_description">Сортировка: %1$s</string>
+    <string name="sort_selected">Выбрано</string>
+    <string name="sort_relevance">Релевантность</string>
+    <string name="sort_newest">Сначала новые</string>
+    <string name="sort_oldest">Сначала старые</string>
+    <string name="sort_duration_asc">Длительность ↑</string>
+    <string name="sort_duration_desc">Длительность ↓</string>
+
+    <!-- Player -->
+    <string name="artwork_description">Обложка трека</string>
+    <string name="playback_indicator_playing">Воспроизводится</string>
+    <string name="playback_indicator_current">Текущий трек</string>
+    <string name="player_error_short">Ошибка воспроизведения</string>
+    <string name="player_error">Не удалось воспроизвести трек. Нажмите воспроизведение для повтора.</string>
+    <string name="player_play">Воспроизвести</string>
+    <string name="player_pause">Пауза</string>
+    <string name="player_next">Следующий трек</string>
+    <string name="player_previous">Предыдущий трек</string>
+    <string name="player_empty_title">Выберите трек</string>
+    <string name="player_empty_body">Найдите музыку или откройте медиатеку.</string>
+    <string name="player_repeat_one">Повтор одного</string>
+    <string name="player_repeat_all">Повтор всех</string>
+    <string name="player_repeat_off">Повтор выключен</string>
+    <string name="player_shuffle_on">Перемешивание включено</string>
+    <string name="player_shuffle_off">Перемешивание выключено</string>
+
+    <!-- Save panel -->
+    <string name="save_action">Сохранить</string>
+    <string name="save_action_estimate">Сохранить · ~%1$s</string>
+    <string name="save_failed">Не удалось сохранить трек</string>
+    <string name="save_failed_http">Не удалось сохранить трек · HTTP %1$d</string>
+    <string name="save_failed_access">YouTube не предоставил аудио</string>
+    <string name="save_failed_access_status">YouTube не предоставил аудио · %1$s</string>
+    <string name="save_saved_size">Сохранено · %1$s</string>
+    <string name="save_delete">Удалить трек</string>
+    <string name="save_stats_unavailable">Статистика загрузки недоступна</string>
+    <string name="save_stats_show">Показать статистику</string>
+    <string name="save_stats_hide">Скрыть статистику</string>
+    <string name="save_state_expanded">Раскрыто</string>
+    <string name="save_state_collapsed">Свёрнуто</string>
+
+    <!-- Download details -->
+    <string name="download_phase_queued">Ожидание сети или очереди</string>
+    <string name="download_phase_resolving">Получение ссылки</string>
+    <string name="download_phase_connecting">Подключение к серверу</string>
+    <string name="download_phase_transferring">Загрузка аудио</string>
+    <string name="download_phase_stalled">Ожидание данных</string>
+    <string name="download_phase_saving">Запись на устройство</string>
+    <string name="download_phase_artwork">Сохранение обложки</string>
+    <string name="download_phase_done">Загрузка завершена</string>
+    <string name="download_failed_phase">Этап: %1$s</string>
+    <string name="download_metric_mode">Режим</string>
+    <plurals name="download_mode_range">
+        <item quantity="one">Блоки · %1$d поток</item>
+        <item quantity="few">Блоки · %1$d потока</item>
+        <item quantity="many">Блоки · %1$d потоков</item>
+        <item quantity="other">Блоки · %1$d потока</item>
+    </plurals>
+    <string name="download_mode_single">Один поток</string>
+    <string name="download_metric_reused">Из кэша / ранее скачано</string>
+    <string name="download_metric_network">Передано по сети</string>
+    <string name="download_metric_speed">Скорость сети</string>
+    <string name="download_metric_average_speed">Средняя скорость сети</string>
+    <string name="download_speed_value">%1$.2f МБ/с</string>
+    <string name="download_metric_remaining">Осталось</string>
+    <string name="download_metric_resolve">Получение ссылки</string>
+    <string name="download_metric_connect">Подключение</string>
+    <string name="download_metric_download">Скачивание</string>
+    <string name="download_seconds">%1$.1f с</string>
+    <string name="download_channel_name">Загрузки</string>
+    <string name="download_notification_text">Сохранение аудио</string>
+
+    <!-- Settings -->
+    <string name="settings_appearance">Оформление</string>
+    <string name="theme_dark">Тёмная</string>
+    <string name="theme_light">Светлая</string>
+    <string name="theme_system">Как в системе</string>
+    <string name="settings_search">Поиск</string>
+    <string name="settings_page_size">Треков на странице</string>
+    <string name="settings_page_size_hint">Следующие результаты загружаются при переходе на новую страницу.</string>
+    <string name="settings_downloads">Загрузки</string>
+    <string name="settings_autosave_title">Автосохранение треков</string>
+    <string name="settings_autosave_body">Сохранять каждый трек после начала воспроизведения. Расходует интернет-трафик и память.</string>
+    <string name="settings_diagnostics">Диагностика</string>
+    <string name="settings_logs_body">Логи помогают определить причину ошибок воспроизведения и скачивания. Хранятся на устройстве, до 5 МБ.</string>
+    <string name="settings_logs_export">Экспортировать логи</string>
+    <string name="settings_logs_clear">Очистить логи</string>
+    <string name="settings_logs_clear_title">Очистить логи?</string>
+    <string name="settings_logs_clear_body">Все накопленные диагностические записи будут удалены.</string>
+    <string name="settings_logs_clear_confirm">Очистить</string>
+</resources>

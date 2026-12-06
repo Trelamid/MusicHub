@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Navigation and header -->
+    <string name="tab_search">Search</string>
+    <string name="tab_player">Player</string>
+    <string name="tab_saved">Saved</string>
+    <string name="heading_player">Now playing</string>
+    <string name="heading_saved">Library</string>
+    <string name="settings_title">Settings</string>
+    <string name="action_back">Back</string>
+    <string name="player_connection_error">Couldn\'t connect to the player</string>
+
+    <!-- Common -->
+    <string name="common_retry">Retry</string>
+    <string name="common_cancel">Cancel</string>
+    <string name="unit_megabytes">MB</string>
+    <string name="unit_gigabytes">GB</string>
+
+    <!-- Snackbar messages -->
+    <string name="message_page_failed">Couldn\'t load the page</string>
+    <string name="message_offline">No internet connection</string>
+    <string name="message_enqueue_failed">Couldn\'t queue the download</string>
+    <string name="message_remove_failed">Couldn\'t delete the track</string>
+    <string name="message_logs_exported">Logs exported</string>
+    <string name="message_logs_cleared">Logs cleared</string>
+    <string name="message_action_failed">Something went wrong</string>
+
+    <!-- Search -->
+    <string name="search_hint">Track or artist</string>
+    <string name="search_clear">Clear</string>
+    <string name="search_submit">Search</string>
+    <string name="search_initial_title">Find music</string>
+    <string name="search_initial_body">Enter a track or artist name.</string>
+    <string name="search_offline_title">No connection</string>
+    <string name="search_offline_body">Saved tracks are available offline.</string>
+    <string name="search_failed_title">Search failed</string>
+    <string name="search_failed_body">Check your connection and try again.</string>
+    <string name="search_empty_title">Nothing found</string>
+    <string name="search_empty_body">Try a different search.</string>
+    <string name="search_on_page">On this page</string>
+    <string name="search_page_range">Page %1$d · %2$d–%3$d</string>
+
+    <!-- Library -->
+    <plurals name="library_summary">
+        <item quantity="one">%1$d track · %2$s</item>
+        <item quantity="other">%1$d tracks · %2$s</item>
+    </plurals>
+    <string name="library_empty_title">Your library is empty</string>
+    <string name="library_empty_body">Save your favorite music from the player.</string>
+    <string name="track_saved">Saved</string>
+
+    <!-- Sorting -->
+    <string name="sort_description">Sort: %1$s</string>
+    <string name="sort_selected">Selected</string>
+    <string name="sort_relevance">Relevance</string>
+    <string name="sort_newest">Newest first</string>
+    <string name="sort_oldest">Oldest first</string>
+    <string name="sort_duration_asc">Duration ↑</string>
+    <string name="sort_duration_desc">Duration ↓</string>
+
+    <!-- Player -->
+    <string name="artwork_description">Track artwork</string>
+    <string name="playback_indicator_playing">Playing</string>
+    <string name="playback_indicator_current">Current track</string>
+    <string name="player_error_short">Playback error</string>
+    <string name="player_error">Couldn\'t play this track. Tap play to try again.</string>
+    <string name="player_play">Play</string>
+    <string name="player_pause">Pause</string>
+    <string name="player_next">Next track</string>
+    <string name="player_previous">Previous track</string>
+    <string name="player_empty_title">Pick a track</string>
+    <string name="player_empty_body">Search for music or open your library.</string>
+    <string name="player_repeat_one">Repeat one</string>
+    <string name="player_repeat_all">Repeat all</string>
+    <string name="player_repeat_off">Repeat off</string>
+    <string name="player_shuffle_on">Shuffle on</string>
+    <string name="player_shuffle_off">Shuffle off</string>
+
+    <!-- Save panel -->
+    <string name="save_action">Save</string>
+    <string name="save_action_estimate">Save · ~%1$s</string>
+    <string name="save_failed">Couldn\'t save the track</string>
+    <string name="save_failed_http">Couldn\'t save the track · HTTP %1$d</string>
+    <string name="save_failed_access">YouTube didn\'t provide audio</string>
+    <string name="save_failed_access_status">YouTube didn\'t provide audio · %1$s</string>
+    <string name="save_saved_size">Saved · %1$s</string>
+    <string name="save_delete">Delete track</string>
+    <string name="save_stats_unavailable">Download stats unavailable</string>
+    <string name="save_stats_show">Show stats</string>
+    <string name="save_stats_hide">Hide stats</string>
+    <string name="save_state_expanded">Expanded</string>
+    <string name="save_state_collapsed">Collapsed</string>
+
+    <!-- Download details -->
+    <string name="download_phase_queued">Waiting for network or queue</string>
+    <string name="download_phase_resolving">Getting link</string>
+    <string name="download_phase_connecting">Connecting to server</string>
+    <string name="download_phase_transferring">Downloading audio</string>
+    <string name="download_phase_stalled">Waiting for data</string>
+    <string name="download_phase_saving">Writing to device</string>
+    <string name="download_phase_artwork">Saving artwork</string>
+    <string name="download_phase_done">Download complete</string>
+    <string name="download_failed_phase">Stage: %1$s</string>
+    <string name="download_metric_mode">Mode</string>
+    <plurals name="download_mode_range">
+        <item quantity="one">Chunks · %1$d stream</item>
+        <item quantity="other">Chunks · %1$d streams</item>
+    </plurals>
+    <string name="download_mode_single">Single stream</string>
+    <string name="download_metric_reused">From cache / already downloaded</string>
+    <string name="download_metric_network">Downloaded over network</string>
+    <string name="download_metric_speed">Network speed</string>
+    <string name="download_metric_average_speed">Average network speed</string>
+    <string name="download_speed_value">%1$.2f MB/s</string>
+    <string name="download_metric_remaining">Time left</string>
+    <string name="download_metric_resolve">Getting link</string>
+    <string name="download_metric_connect">Connecting</string>
+    <string name="download_metric_download">Downloading</string>
+    <string name="download_seconds">%1$.1f s</string>
+    <string name="download_channel_name">Downloads</string>
+    <string name="download_notification_text">Saving audio</string>
+
+    <!-- Settings -->
+    <string name="settings_appearance">Appearance</string>
+    <string name="theme_dark">Dark</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_system">System default</string>
+    <string name="settings_search">Search</string>
+    <string name="settings_page_size">Tracks per page</string>
+    <string name="settings_page_size_hint">More results load when you open the next page.</string>
+    <string name="settings_downloads">Downloads</string>
+    <string name="settings_autosave_title">Auto-save tracks</string>
+    <string name="settings_autosave_body">Save every track once it starts playing. Uses mobile data and storage.</string>
+    <string name="settings_diagnostics">Diagnostics</string>
+    <string name="settings_logs_body">Logs help find the cause of playback and download errors. Stored on your device, up to 5 MB.</string>
+    <string name="settings_logs_export">Export logs</string>
+    <string name="settings_logs_clear">Clear logs</string>
+    <string name="settings_logs_clear_title">Clear logs?</string>
+    <string name="settings_logs_clear_body">All collected diagnostic records will be deleted.</string>
+    <string name="settings_logs_clear_confirm">Clear</string>
+</resources>

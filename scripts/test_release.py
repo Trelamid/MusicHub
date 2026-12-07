@@ -18,11 +18,11 @@ class ReleaseScriptTest(unittest.TestCase):
         self.apk = self.out / "MusicHub.apk"
         self.env = dict(os.environ, HOME=str(self.home), SDK=str(self.sdk), CALLS=str(self.log),
                         GRADLE_EXIT="0", ALIGN_EXIT="0", SIGN_EXIT="0", VERIFY_EXIT="0", CHECK_EXIT="0",
-                        NO_APK="0", NO_SIGNED="0", RELEASE_SCRIPT=str(Path(__file__).with_name("release.sh").resolve()))
+                        NO_APK="0", NO_SIGNED="0", UPDATE_EXIT="0", RELEASE_SCRIPT=str(Path(__file__).with_name("release.sh").resolve()))
         for key in ("RELEASE_KEYSTORE", "RELEASE_KEY_ALIAS"):
             self.env.pop(key, None)
         self.write(self.key, "fake key")
-        self.write(self.root / "app/build.gradle.kts", '        versionName = "0.2.11"\n')
+        self.write(self.root / "app/build.gradle.kts", '        versionName = "0.2.11"\n        versionCode = 16\n')
         self.write(self.root / "harness.sh", '''#!/usr/bin/env bash
 set -euo pipefail
 sdk="$SDK"
@@ -38,6 +38,10 @@ run_gradle() {
     fi
 }
 source "$RELEASE_SCRIPT"
+generate_release_updates() {
+    [[ "$UPDATE_EXIT" == 0 ]] || return "$UPDATE_EXIT"
+    printf '{"test":true}' > "$2/update.json"
+}
 build_release
 ''')
         self.write(self.sdk / "build-tools/35.0.0/zipalign", '''#!/bin/sh
@@ -70,6 +74,7 @@ printf signed > "$7"
     def test_build_sign_verify_order(self):
         message, log = self.run_release()
         self.assertEqual(self.apk.read_text(), "signed")
+        self.assertTrue((self.out / "update.json").is_file())
         self.assertIn("Verified release APK:", message)
         self.assertEqual([line.split()[0:2] for line in log.splitlines()], [
             ["gradle", ":core:test"], ["zipalign", "-P"], ["apksigner", "sign"],
@@ -83,7 +88,7 @@ printf signed > "$7"
         self.assertIn("app/build/outputs/signed/MusicHub.apk", message)
         self.assertEqual(list(self.out.glob("*.apk")), [self.apk])
         self.apk.write_text("old verified")
-        self.write(self.root / "app/build.gradle.kts", '        versionName = "0.2.15"\n')
+        self.write(self.root / "app/build.gradle.kts", '        versionName = "0.2.15"\n        versionCode = 20\n')
         message, _ = self.run_release()
         self.assertEqual(self.apk.read_text(), "signed")
         self.assertIn("app/build/outputs/signed/MusicHub.apk", message)
@@ -147,6 +152,13 @@ printf signed > "$7"
         _, log = self.run_release(False, VERIFY_EXIT="1")
         self.assertNotIn("zipalign -c", log)
         self.assertFalse(self.apk.exists())
+
+    def test_metadata_failure_preserves_previous_release(self):
+        self.write(self.apk, "old verified")
+        self.write(self.out / "update.json", "old metadata")
+        self.run_release(False, UPDATE_EXIT="1")
+        self.assertEqual(self.apk.read_text(), "old verified")
+        self.assertEqual((self.out / "update.json").read_text(), "old metadata")
 
     def test_final_alignment_failure_does_not_publish_apk(self):
         self.write(self.apk, "old verified")

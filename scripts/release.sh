@@ -1,6 +1,14 @@
 # Sourced by android.sh after the toolchain has been prepared.
+generate_release_updates() {
+    local signed="$1" staging="$2" version="$3" version_code="$4"
+    command -v python3 >/dev/null || fail 'Python 3 is required to generate release update metadata.'
+    python3 scripts/update_release.py generate --apk "$signed" --out "$staging" \
+        --sdk-tools "$tools" --cache app/build/update-bases --version "$version" \
+        --version-code "$version_code" --offline "${OFFLINE:-0}"
+}
+
 build_release() {
-    local keystore alias tools version unsigned out apk
+    local keystore alias tools version version_code unsigned out apk asset
     keystore="${RELEASE_KEYSTORE:-$HOME/MusicHub-release.jks}"
     alias="${RELEASE_KEY_ALIAS:-musichub}"
     tools="$sdk/build-tools/35.0.0"
@@ -22,7 +30,18 @@ build_release() {
     [[ -s "$work/signed.apk" ]] || fail 'Signed APK missing or empty.'
     "$tools/apksigner" verify --verbose --print-certs "$work/signed.apk"
     "$tools/zipalign" -c -P 16 -v 4 "$work/signed.apk"
+    version_code=$(sed -n 's/^[[:space:]]*versionCode = \([0-9][0-9]*\).*/\1/p' app/build.gradle.kts)
+    [[ "$version_code" =~ ^[0-9]+$ ]] || fail 'Invalid release versionCode.'
+    mkdir -p "$work/update"
+    generate_release_updates "$work/signed.apk" "$work/update" "$version" "$version_code"
+    [[ -s "$work/update/update.json" ]] || fail 'Update metadata missing.'
+    # Publish metadata last. make publish checks every hash before uploading.
+    for asset in "$work/update/"*.patch; do
+        [[ -f "$asset" ]] || continue
+        mv -f "$asset" "$out/"
+    done
     mv -f "$work/signed.apk" "$apk"
+    mv -f "$work/update/update.json" "$out/update.json"
     rm -rf -- "$work"
     work=''
     printf 'Verified release APK: %s\n' "$apk"

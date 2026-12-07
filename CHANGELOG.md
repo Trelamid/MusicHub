@@ -4,6 +4,7 @@
 
 - Library export/import via Android document picker. Streamed ZIP, bounded entries, duplicate-safe merge, saved dates and covers, progress, partial-import reporting. No account data or logs.
 - Empty search now offers direct Google account connection.
+- Cloudflare Pages download buttons use a permanent /MusicHub.apk redirect to the latest published GitHub Release; release assets must use the fixed MusicHub.apk filename.
 - Migrated all MusicHub HTTPS sharing and App Links to the sole fixed Cloudflare Pages host `musichub-app.pages.dev`; no legacy Workers host or configurable host override. The landing-page custom URI and incoming YouTube shares remain supported.
 - Replaced manual cookie import with Google Play Services AuthorizationClient, read-only YouTube Data API for up to 50 public liked videos, explicit unlink/revoke and local legacy-session cleanup. The actual personal home feed is not available via the official API. OAuth client setup and Android acceptance are pending.
 

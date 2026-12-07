@@ -116,22 +116,34 @@ make install APK=app/build/outputs/signed/MusicHub-v0.2.14.apk
 
 ## 6. GitHub Release
 
-Пример ниже относится к ранее предоставленному APK v0.2.11. Для новых версий используйте фактические versionName/versionCode, соответствующий APK и актуальные release notes. Перед публикацией v0.2.14 проверьте Android-сборку, OAuth, резервное копирование и обмен треками. Production-хост `musichub-app.pages.dev` фиксирован; используйте прежний сертификат подписи для App Links. См. [проверку Cloudflare и App Links](SHARING.md).
+После проверки подписанного APK создайте черновик в [GitHub Releases](https://github.com/Trelamid/MusicHub/releases/new). Укажите тег фактической версии, точный commit, из которого собран APK, название и актуальные release notes. Перед публикацией v0.2.14 проверьте Android-сборку, OAuth, резервное копирование и обмен треками. Используйте прежний релизный сертификат.
 
-Предоставленный разработчиком APK с именем `MusicHub-v0.2.10.apk` фактически имеет versionName 0.2.11 и versionCode 16. Для публикации переименуйте его в `MusicHub-v0.2.11.apk` без изменения содержимого и сверьте [SHA-256](releases/v0.2.11.sha256).
-
-После проверки подписанного APK создайте релиз в [GitHub Releases](https://github.com/Trelamid/MusicHub/releases/new). Выберите тег `v0.2.11`, укажите commit, из которого собран APK, название `MusicHub v0.2.11`, добавьте содержимое [RELEASE_NOTES.md](RELEASE_NOTES.md) и прикрепите проверенный APK. Сначала сохраните черновик. Не считайте совпадение номера версии доказательством точного исходного commit.
-
-Альтернативно, при наличии установленного и авторизованного GitHub CLI (`gh auth login`), из чистой рабочей копии с тем же commit, из которого собран APK:
+**Обязательное имя прикреплённого файла каждого публичного стабильного релиза: `MusicHub.apk`.** Содержимое и подпись APK при переименовании не меняются. Локальное имя с версией сохраняется; создайте отдельную копию для публикации.
 
 ```bash
-gh release create v0.2.11 app/build/outputs/signed/MusicHub-v0.2.11.apk \
-  --target "$(git rev-parse HEAD)" \
-  --title "MusicHub v0.2.11" \
-  --notes-file docs/RELEASE_NOTES.md --draft
+VERSION=$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)
+OUT=app/build/outputs/signed
+cp "$OUT/MusicHub-v$VERSION.apk" "$OUT/MusicHub.apk"
 ```
 
-Проверьте черновик и опубликуйте его через интерфейс GitHub. Не создавайте второй релиз с существующим тегом. Пока репозиторий закрытый, APK в GitHub Releases доступен только пользователям с доступом к нему. Для публичного распространения отдельно проверьте лицензионные условия.
+Прикрепите `MusicHub.apk` к черновику, проверьте его и только затем опубликуйте релиз как Latest. Не создавайте второй релиз с тем же тегом. Альтернативно, при установленном и авторизованном GitHub CLI и чистой рабочей копии с точным commit сборки:
+
+```bash
+gh release create "v$VERSION" "$OUT/MusicHub.apk" \
+  --target "$(git rev-parse HEAD)" \
+  --title "MusicHub v$VERSION" --draft
+```
+
+Добавьте описание фактической версии и опубликуйте черновик как Latest. Не помечайте стабильный релиз как prerelease.
+
+Постоянные адреса скачивания:
+
+- https://musichub-app.pages.dev/MusicHub.apk — Cloudflare Pages, HTTP 302 на GitHub.
+- https://github.com/Trelamid/MusicHub/releases/latest/download/MusicHub.apk — GitHub Latest Release.
+
+При публикации нового Latest с файлом того же имени сайт автоматически начнёт выдавать новую версию. Не требуется хранить APK в Cloudflare, менять сайт или повторно развёртывать его. Если в Latest отсутствует `MusicHub.apk`, скачивание вернёт 404.
+
+При переходе на это соглашение ранее опубликованный v0.2.11 имел asset `MusicHub-v0.2.10.apk` (внутренняя версия 0.2.11, versionCode 16, [SHA-256](releases/v0.2.11.sha256)). Владелец может один раз переименовать этот asset через GitHub Releases или GitHub CLI (`gh api -X PATCH repos/Trelamid/MusicHub/releases/assets/838888140 -f name=MusicHub.apk`), если он всё ещё Latest. Переименование не изменяет подписанные байты, но старый прямой URL перестанет работать.
 
 ## 7. RuStore
 

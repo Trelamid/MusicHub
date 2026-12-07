@@ -28,4 +28,9 @@ const association = JSON.parse(fs.readFileSync(path.join(root, 'web/.well-known/
 assert.equal(association[0].target.package_name, 'com.musichub');
 assert.equal(association[0].relation[0], 'delegate_permission/common.handle_all_urls');
 assert.match(association[0].target.sha256_cert_fingerprints[0], /^(?:[0-9A-F]{2}:){31}[0-9A-F]{2}$/);
-console.log('PASS: 9 landing-page / association scenarios');
+const downloadRedirect = fs.readFileSync(path.join(root, 'web/_redirects'), 'utf8').trim();
+assert.equal(downloadRedirect, '/MusicHub.apk https://github.com/Trelamid/MusicHub/releases/latest/download/MusicHub.apk 302');
+for (const page of ['web/index.html', 'web/track/index.html']) {
+    assert.match(fs.readFileSync(path.join(root, page), 'utf8'), /href="\/MusicHub\.apk"/);
+}
+console.log('PASS: landing-page, association and latest-release download checks');

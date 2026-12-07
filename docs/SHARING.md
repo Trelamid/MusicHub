@@ -12,9 +12,13 @@ MusicHub передаёт только идентификатор ролика �
 
 Начиная с v0.2.14 сборки используют только этот хост. Пример ссылки: https://musichub-app.pages.dev/track/?v=dQw4w9WgXcQ. Копирование и отправка через мессенджеры используют HTTPS. Если приложение установлено и система подтвердила App Links, ссылка открывает нужный трек в MusicHub. Иначе браузер показывает страницу с кнопкой «Открыть в MusicHub», загрузкой APK и резервной ссылкой YouTube. После установки необходимо повторно открыть исходную ссылку; deferred deep links не реализованы.
 
+### Скачивание актуального APK
+
+Кнопки на главной странице и странице трека ведут на `/MusicHub.apk`. Файл `web/_redirects` перенаправляет HTTP 302 на https://github.com/Trelamid/MusicHub/releases/latest/download/MusicHub.apk. Каждый публичный стабильный GitHub Release должен содержать проверенный подписанный asset с именем `MusicHub.apk` и быть отмечен Latest. При смене релиза сайт обновлять не нужно. Если asset отсутствует в Latest, ссылка вернёт 404. См. [порядок публикации](RELEASE.md).
+
 ### Обновление сайта
 
-В Cloudflare Dashboard → Workers & Pages → musichub-app → Create a new deployment загрузите содержимое `web/` в корне архива (включая `.well-known` и `_headers`). Выберите production deployment.
+В Cloudflare Dashboard → Workers & Pages → musichub-app → Create a new deployment загрузите содержимое `web/` в корне архива (включая `.well-known`, `_headers` и `_redirects`). Выберите production deployment.
 
 Сборка ZIP (macOS/Linux, Python 3):
 
@@ -40,6 +44,7 @@ make release
 ```bash
 curl -i 'https://musichub-app.pages.dev/.well-known/assetlinks.json'
 curl -i 'https://musichub-app.pages.dev/track/?v=dQw4w9WgXcQ'
+curl -I 'https://musichub-app.pages.dev/MusicHub.apk'
 ```
 
 Для JSON требуется HTTP 200, `Content-Type: application/json`, корректный TLS, без перенаправлений, с пакетом `com.musichub` и отпечатком фактического сертификата подписанного APK. Страница трека должна отображать кнопки открытия и скачивания. При смене ключа обновите JSON. Не загружайте в Cloudflare закрытые ключи и APK signing passwords.

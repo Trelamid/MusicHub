@@ -2,6 +2,8 @@
 
 ## v0.2.14 checks (pending Android acceptance)
 
+- Static site download route `/MusicHub.apk` uses a 302 redirect to the GitHub Latest Release asset `MusicHub.apk`; both landing pages and release instructions updated. The previously published latest asset is still named `MusicHub-v0.2.10.apk` (v0.2.11), so the owner must rename it or publish a newer verified APK with the canonical name. Pages Direct Upload must be redeployed once with `_redirects`. No APK uploaded or remote release edited in this source change.
+
 - Production sharing moved to `musichub-app.pages.dev` after the owner confirmed Pages deployment. Fixed single host for both debug and release; no legacy Workers domain or host overrides. Added regression assertion rejecting the former domain. Existing landing-page URI and incoming YouTube shares remain available. Public endpoint fetch was unavailable; Android domain verification and build are pending.
 
 - Two previous release lint errors fixed in master (LocalActivity and explicit exported flag in App Links overlay); user confirmed release compilation before this iteration.

@@ -7,7 +7,7 @@ plugins {
     id("com.google.devtools.ksp")
 }
 val linkHost = providers.gradleProperty("musichubLinkHost")
-    .orElse(providers.environmentVariable("MUSICHUB_LINK_HOST")).orElse("")
+    .orElse(providers.environmentVariable("MUSICHUB_LINK_HOST")).orElse("musichub.6969inot69.workers.dev")
     .get().trim().lowercase(Locale.ROOT)
 val linkHostPattern = Regex("""(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?""")
 require(linkHost.isEmpty() || (linkHost.matches(linkHostPattern) &&
@@ -39,7 +39,7 @@ android {
     }
     buildFeatures { compose = true; buildConfig = true }
     if (linkHost.isNotEmpty()) {
-        // Only declare verifiable web links in builds with an explicitly configured host.
+        // The production host is enabled by default; an explicit empty override disables App Links.
         sourceSets.getByName("debug").manifest.srcFile("src/links/AndroidManifest.xml")
         sourceSets.getByName("release").manifest.srcFile("src/links/AndroidManifest.xml")
     }

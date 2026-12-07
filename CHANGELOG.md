@@ -4,7 +4,7 @@
 
 - Player share button and bottom sheet: Telegram, WhatsApp, copy link and Android Sharesheet. Shares only public track identifiers and metadata, never a signed media URL or session.
 - Cold/warm incoming MusicHub deep links and YouTube text shares. Local saved track first, separate metadata lookup otherwise; reuse the existing playback queue. Strict URL/ID validation, cancellation and one-time request consumption.
-- Optional HTTPS App Links host, static landing pages and release certificate association. Website/domain deployment and Android acceptance pending. Without a configured host, use the custom URI and a YouTube fallback in messages.
+- HTTPS App Links use the owner's Cloudflare Workers Static Assets production host `musichub.6969inot69.workers.dev` by default. Dashboard deployment is Ready; independent HTTPS verification and Android acceptance are pending. An explicit empty host override retains the custom URI and YouTube fallback.
 - No changes to playback service, download engine, search resolver or account session storage.
 
 ## Version 0.2.12

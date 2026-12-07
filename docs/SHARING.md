@@ -6,36 +6,47 @@ MusicHub передаёт только идентификатор ролика �
 
 Откройте плеер и нажмите кнопку рядом с названием трека. В нижней панели доступны Telegram, WhatsApp, копирование ссылки и «Ещё» (системное меню Android). Если нужного мессенджера нет, открывается системное меню. В исходном YouTube можно выбрать «Поделиться» → MusicHub. Обработчик принимает текстовые ссылки на отдельные видео youtube.com, youtu.be и MusicHub; плейлисты и прочие адреса не распознаются. При открытии ссылки сперва проверяется локальный сохранённый файл, затем при необходимости загружаются метаданные, и вызывается существующий аудиоплеер.
 
-## Бесплатный хостинг: Cloudflare Pages
+## Production: Cloudflare Workers Static Assets
 
-Сайт полностью статический, без Workers Functions, собственного сервера и базы данных. Бесплатный адрес `*.pages.dev` подходит для App Links, отдельный домен не требуется.
+Сайт размещён владельцем на Cloudflare Workers со статическими файлами. В панели управления показан успешный deployment (Ready), production-хост: [musichub.6969inot69.workers.dev](https://musichub.6969inot69.workers.dev/). Cloudflare указывает, что запросы к Workers, обслуживающим только статические файлы, бесплатны. Отдельный домен, Workers Functions, сервер и база данных не нужны.
 
-1. В [Cloudflare Dashboard](https://dash.cloudflare.com/) откройте Workers & Pages → Create application → Drag and drop your files.
-2. Выберите имя проекта, например `musichub` (доступность имени не подтверждена). Загрузите каталог `web/` или ZIP с его содержимым в корне. Обязательно сохраните скрытый каталог `.well-known` и файл `_headers`. Нажмите Deploy site. Для уже созданного Direct Upload проекта можно загружать последующие версии сайта через Create a new deployment.
-3. Используйте фактический **production**-адрес проекта, указанный Cloudflare, а не временный preview URL. До развёртывания адрес в сборку не подставляется.
-4. Проверьте HTTP 200, тип application/json, соответствие подписи и отсутствие редиректов по адресу `https://HOST/.well-known/assetlinks.json`. Откройте `https://HOST/track/?v=dQw4w9WgXcQ` в браузере и проверьте страницу.
-5. Соберите подписанное приложение: `MUSICHUB_LINK_HOST=ФАКТИЧЕСКИЙ_ХОСТ make release` (укажите только имя хоста). При debug-проверке сертификат может отличаться от опубликованного релизного отпечатка. Сохраните релизный ключ для обновлений.
+Сборка v0.2.13 по умолчанию использует этот хост. Пример ссылки: https://musichub.6969inot69.workers.dev/track/?v=dQw4w9WgXcQ. Копирование и отправка через мессенджеры используют HTTPS. Если приложение установлено и система подтвердила App Links, ссылка открывает нужный трек в MusicHub. Иначе браузер показывает страницу с кнопкой «Открыть в MusicHub», загрузкой APK и резервной ссылкой YouTube. После установки необходимо повторно открыть исходную ссылку; deferred deep links не реализованы.
 
-Cloudflare Direct Upload: https://developers.cloudflare.com/pages/get-started/direct-upload/
+### Обновление сайта
 
-Сборка ZIP без лишнего верхнего каталога (macOS/Linux, Python 3):
+В Cloudflare Dashboard → Workers & Pages → musichub → New deployment загрузите содержимое `web/` в корне архива (включая `.well-known` и `_headers`). Assets directory: `/`, HTML handling: `auto-trailing-slash`, Not found handling: `none`.
+
+Сборка ZIP (macOS/Linux, Python 3):
 
 ```bash
 python3 -c 'from pathlib import Path; from zipfile import ZipFile, ZIP_DEFLATED; root=Path("web"); z=ZipFile("MusicHub-Cloudflare-Pages.zip", "w", ZIP_DEFLATED); [z.write(p, p.relative_to(root)) for p in sorted(root.rglob("*")) if p.is_file()]; z.close()'
 ```
 
-`_headers` задаёт безопасные заголовки статических страниц и JSON-подтверждения. Сайт и сертификат проверены локально, реальный deployment пока не выполнен: нужен доступ владельца к Cloudflare. После публикации обязательно проверьте выданный хост и открытие ссылок на Android.
+`_headers` задаёт безопасные заголовки статических страниц и JSON-подтверждения. Не используйте preview URL или чужие домены.
 
-## Развёртывание HTTPS App Links
+### Сборка приложения
 
-По умолчанию сборка создаёт `musichub://track/VIDEO_ID`; при отправке сообщения добавляет обычную HTTPS-ссылку YouTube, которую можно передать в MusicHub через системное меню. Копирование сохраняет именно ссылку MusicHub. Не все мессенджеры делают собственные URI кликабельными. Для автоматического открытия HTTPS необходим собственный HTTPS-хост. Неподтверждённый домен не включается в сборку по умолчанию.
+```bash
+git pull --ff-only
+make release
+```
 
-1. Разместите содержимое каталога `web/` (включая скрытый `.well-known/`) в корне контролируемого HTTPS-хоста. Никаких серверных API и БД не требуется. Статический путь `/track/?v=VIDEO_ID` обслуживается `track/index.html`.
-2. Проверьте, что `https://HOST/.well-known/assetlinks.json` возвращает HTTP 200, `Content-Type: application/json`, действительный TLS, без перенаправления. Используйте отпечаток именно фактического сертификата APK. В шаблоне уже указан SHA-256 сертификата предоставленного подписанного v0.2.11 (не закрытый ключ). Для debug или другого сертификата потребуется добавить его отпечаток отдельно, только на принадлежащем вам тестовом хосте.
-3. Соберите APK с `MUSICHUB_LINK_HOST=ваш.фактический.домен`. Например, после подстановки реального домена: `MUSICHUB_LINK_HOST=links.your-domain.org make release`. При прямом запуске Gradle можно задать `-PmusichubLinkHost=links.your-domain.org`. Хост без схемы, порта и пути. Не используйте чужой хост.
-4. Опубликуйте подписанный APK версии 0.2.13 или новее в Releases. Страница установки уже ведёт в этот раздел. После установки и подтверждения домена ссылка `https://HOST/track/?v=VIDEO_ID` открывает приложение. Если приложение не установлено или ОС/мессенджер не маршрутизируют App Links, страница показывает кнопки открытия MusicHub, загрузки APK и перехода на YouTube. После установки необходимо повторно открыть исходную ссылку (deferred deep links не реализованы).
+Используйте тот же релизный ключ, что при подписании v0.2.11. `web/.well-known/assetlinks.json` содержит его публичный SHA-256 отпечаток (не закрытый ключ). Файл из подготовленного ZIP проверен локально и соответствует этому сертификату. Debug APK обычно подписан другим ключом, поэтому автоматическая маршрутизация HTTPS может не подтверждаться: для такого APK используйте кнопку на странице, собственную схему MusicHub или отдельный тестовый домен.
 
-GitHub Pages проектного репозитория по адресу `owner.github.io/MusicHub/` сам по себе не позволяет подтвердить хост через `/.well-known/assetlinks.json`: проверяется корень домена. Используйте корневой сайт под своим контролем или собственный домен. На момент подготовки сайт не развёрнут, домен не предоставлен; конфигурация сборки остаётся опциональной.
+Хост можно переопределить через `MUSICHUB_LINK_HOST` или Gradle `-PmusichubLinkHost=...`. Явное пустое значение (например, `MUSICHUB_LINK_HOST= make run`) отключает App Links и возвращает `musichub://track/VIDEO_ID` с публичной ссылкой YouTube в отправляемом сообщении.
+
+### Проверка публичного хоста
+
+```bash
+curl -i 'https://musichub.6969inot69.workers.dev/.well-known/assetlinks.json'
+curl -i 'https://musichub.6969inot69.workers.dev/track/?v=dQw4w9WgXcQ'
+```
+
+Для JSON требуется HTTP 200, `Content-Type: application/json`, корректный TLS, без перенаправлений, с пакетом `com.musichub` и отпечатком фактического сертификата подписанного APK. Страница трека должна отображать кнопки открытия и скачивания. При смене ключа обновите JSON. Не загружайте в Cloudflare закрытые ключи и APK signing passwords.
+
+Deployment подтверждён скриншотом Cloudflare. Независимая HTTP/DNS-проверка из среды разработки не выполнена: адрес не разрешается в этой среде. Подтверждение Android App Links и установка нового APK на устройстве ещё обязательны.
+
+Документация Cloudflare: https://developers.cloudflare.com/workers/static-assets/
 
 ## Проверка
 
@@ -51,6 +62,7 @@ adb shell am start -a android.intent.action.SEND -t text/plain --es android.inte
 ```sh
 adb shell pm verify-app-links --re-verify com.musichub
 adb shell pm get-app-links com.musichub
+adb shell am start -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d 'https://musichub.6969inot69.workers.dev/track/?v=dQw4w9WgXcQ'
 ```
 
 Проверьте холодный/тёплый запуск, замену предыдущей ожидающей ссылки новой, локальный трек в авиарежиме, недоступное видео, Telegram/WhatsApp и их отсутствие, ссылку с неверным ID, поворот экрана, отсутствие повторного запуска уже обработанного intent. На устройстве без MusicHub проверьте страницу и скачивание релиза. Android App Links требуют подтверждения домена системой; настройки пользователя и встроенные браузеры мессенджеров могут влиять на маршрутизацию.

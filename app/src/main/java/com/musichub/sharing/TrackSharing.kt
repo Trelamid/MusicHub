@@ -37,7 +37,7 @@ internal object TrackSharing {
         val text = buildString {
             append(link).append('\n').append(track.title.take(240))
             if (track.channel.isNotBlank()) append(" — ").append(track.channel.take(160))
-            // Until an App Links domain is deployed, include a clickable public fallback.
+            // When HTTPS App Links are explicitly disabled, include a clickable public fallback.
             if (host.isEmpty()) append('\n').append(TrackLinks.youtube(track.id))
         }
         val intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)

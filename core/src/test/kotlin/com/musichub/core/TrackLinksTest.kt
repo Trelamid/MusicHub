@@ -18,6 +18,17 @@ class TrackLinksTest {
         assertEquals("musichub://track/$id", TrackLinks.share(id, ""))
     }
 
+    @Test fun productionWorkerLinkRoundTrips() {
+        val production = "musichub.6969inot69.workers.dev"
+        assertTrue(TrackLinks.validHost(production))
+        val link = "https://$production/track/?v=$id"
+        assertEquals(link, TrackLinks.share(id, production))
+        assertEquals(id, TrackLinks.fromUri(link, production))
+        assertEquals(id, TrackLinks.fromText("MusicHub\n$link\nTitle", production))
+        assertNull(TrackLinks.fromUri(link, host))
+        assertNull(TrackLinks.fromUri(link.replace(production, "$production.evil.org"), production))
+    }
+
     @Test fun readsCommonYouTubeShareFormats() {
         for (url in listOf(TrackLinks.youtube(id), "https://youtu.be/$id?si=abc", "https://m.youtube.com/watch?feature=share&v=$id",
             "https://www.youtube.com/shorts/$id?si=x", "https://www.youtube.com/live/$id")) {

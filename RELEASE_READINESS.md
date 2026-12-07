@@ -4,8 +4,13 @@ Status: TRACK SHARING / LOCAL LINK AND LANDING TESTS PASS / ANDROID BUILD, DEVIC
 
 - Standalone Kotlin execution: 7/7 TrackLinks tests passed with the existing isTrackId implementation reproduced exactly (JUnit annotations removed only in standalone harness). Tests cover custom/HTTPS links, normal YouTube shares, malicious hosts, malformed IDs, duplicate parameters, oversized inputs and host validation.
 - Node.js: 9/9 landing/association scenarios passed; four vector resource XML documents parsed successfully. The public SHA-256 certificate fingerprint in the static assetlinks.json was verified using keytool against the developer-provided v0.2.11 APK (file SHA-256 5d2a68d09b638ab21132db2a5a64381667cb25a5007852afac51e3fc5b4f1e6b).
-- No Gradle/Android SDK or connected device in the execution environment. Android build, instrumentation, messaging apps, domain verification and real metadata lookup not run. No signed v0.2.13 APK produced. No website deployed; no owned HTTPS host supplied. The actual GitHub v0.2.11 release is published, with an asset named MusicHub-v0.2.10.apk; remote APK bytes were not reverified.
+- No Gradle/Android SDK or connected device in the execution environment. Android build, instrumentation, messaging apps, domain verification and real metadata lookup not run. No signed v0.2.13 APK produced. Owner dashboard screenshot shows Ready for `musichub.6969inot69.workers.dev`; this is the default build host. Public HTTP requests failed DNS resolution in the local environment and the web fetch could not access the URLs. Live site availability and domain verification remain unconfirmed. The actual GitHub v0.2.11 release is published, with an asset named MusicHub-v0.2.10.apk; remote APK bytes were not reverified.
 - Acceptance and deployment instructions: [docs/SHARING.md](docs/SHARING.md). Previous v0.2.12 account acceptance remains pending. Historical checks below are not new regression results.
+
+## Cloudflare deployment configuration (v0.2.13)
+
+- Owner-provided production hostname configured as default, preserving explicit overrides. Verified supplied deployment ZIP CRC, contents, package and release certificate fingerprint against the signed local v0.2.11 APK with keytool. The uploaded live bytes were not independently fetched.
+- Added a production-host round-trip test. Standalone Kotlin/JVM link tests: 8/8 passed, with the exact checked-in TrackLinks.kt and new test source (blob 33636681c6d5b54794a17abf46a71fb595111889; JUnit annotations removed only for local execution and existing isTrackId reproduced exactly). Node.js landing/association scenarios: 9/9 passed. No new Android build; release certificate must remain unchanged. The v0.2.13 version is retained because this is the same unreleased sharing feature.
 
 ## Historical baseline — 0.2.12
 

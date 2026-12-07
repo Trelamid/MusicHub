@@ -2,6 +2,8 @@
 
 ## Version 0.2.15
 
+- Show the linked Google account email in the compact Settings account card using the existing persisted account name. Keep the identity through refresh/error states and clear it when local unlink completes. No additional OAuth scopes or storage.
+
 - Compact YouTube account settings with a link button, connected-state check icon, icon-only unlink/retry actions and conditional diagnostics. Moved link-opening settings below automatic track saving.
 
 - Android VIEW filters for public YouTube, YouTube Music and youtu.be video URLs, with exact watch paths and fixed-length short/Shorts/live paths. User-initiated Settings action opens Android's supported-link settings (app details fallback on older devices). No automatic claim of third-party domain ownership.

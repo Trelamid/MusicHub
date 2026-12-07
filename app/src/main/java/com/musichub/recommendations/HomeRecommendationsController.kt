@@ -37,7 +37,8 @@ data class HomeRecommendationsUi(
     val tracks: List<Track> = emptyList(),
     val failure: HomeFailure? = null,
     val accountFailure: HomeFailure? = null,
-    val accountNotice: String? = null
+    val accountNotice: String? = null,
+    val accountEmail: String? = null
 )
 
 /** Main-dispatcher state machine. Google owns token storage. */
@@ -51,7 +52,7 @@ class HomeRecommendationsController internal constructor(context: Context, priva
         diagnostics.log("youtube.account.api.response", mapOf("httpStatus" to status.toLong()))
     }
     private var account = prefs.getString("account", null)?.takeIf { it.isNotBlank() }?.let { Account(it, GOOGLE_TYPE) }
-    private val _state = MutableStateFlow(HomeRecommendationsUi(linked = account != null))
+    private val _state = MutableStateFlow(HomeRecommendationsUi(linked = account != null, accountEmail = account?.name))
     val state = _state.asStateFlow()
     private val _resolution = MutableStateFlow<PendingIntent?>(null)
     val resolution = _resolution.asStateFlow()
@@ -231,7 +232,7 @@ class HomeRecommendationsController internal constructor(context: Context, priva
                 target = null
                 lastAttempt = SystemClock.elapsedRealtime()
                 diagnostics.log("youtube.account.connected", mapOf("tracks" to tracks.size.toLong()))
-                _state.value = HomeRecommendationsUi(linked = true, tracks = tracks)
+                _state.value = HomeRecommendationsUi(linked = true, tracks = tracks, accountEmail = selected.name)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -256,8 +257,9 @@ class HomeRecommendationsController internal constructor(context: Context, priva
         consent = false
         _resolution.value = null
         _state.value = if (account == null || interactive) _state.value.copy(
-            linked = account != null, busy = false, accountFailure = failure, accountNotice = notice)
-        else HomeRecommendationsUi(linked = true, failure = failure, accountNotice = notice)
+            linked = account != null, busy = false, accountFailure = failure, accountNotice = notice,
+            accountEmail = account?.name)
+        else HomeRecommendationsUi(linked = true, failure = failure, accountNotice = notice, accountEmail = account?.name)
     }
 
     fun unlink() {
@@ -267,13 +269,14 @@ class HomeRecommendationsController internal constructor(context: Context, priva
         request?.cancel()
         target = null
         _resolution.value = null
-        _state.value = HomeRecommendationsUi(linked = true, busy = true)
+        _state.value = HomeRecommendationsUi(linked = true, busy = true, accountEmail = selected.name)
         scope.launch {
             val removed = try { withContext(Dispatchers.IO) { prefs.edit().remove("account").commit() } }
             catch (error: CancellationException) { throw error }
             catch (_: Exception) { false }
             if (!removed) {
-                _state.value = HomeRecommendationsUi(linked = true, accountFailure = HomeFailure.STORAGE)
+                _state.value = HomeRecommendationsUi(linked = true, accountFailure = HomeFailure.STORAGE,
+                    accountEmail = selected.name)
                 return@launch
             }
             account = null

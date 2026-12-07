@@ -63,7 +63,13 @@ internal fun YouTubeAccountSettings(controller: HomeRecommendationsController, o
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             HubIcon(R.drawable.ic_check, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
-            Text("Аккаунт привязан", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Аккаунт привязан", style = MaterialTheme.typography.titleSmall)
+                state.accountEmail?.let { email ->
+                    Text(email, style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
             if (state.busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
             else if (failure != null) IconButton(onClick = onLink) {
                 HubIcon(R.drawable.ic_link, "Переподключить аккаунт")

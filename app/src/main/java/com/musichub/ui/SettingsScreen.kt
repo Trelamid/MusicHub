@@ -135,6 +135,9 @@ fun SettingsScreen(settings: AppSettings, model: MusicViewModel, onLinkAccount: 
                 Text("Очистить логи")
             }
         }
+        SettingsGroup("Обновления") {
+            UpdateSettings(model.updates)
+        }
     }
     if (confirmClear) AlertDialog(onDismissRequest = { confirmClear = false },
         title = { Text("Очистить логи?") },

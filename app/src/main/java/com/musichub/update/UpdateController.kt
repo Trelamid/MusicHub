@@ -148,7 +148,7 @@ internal class UpdateController(context: Context, private val diagnostics: Diagn
         job = scope.launch {
             try {
                 withContext(Dispatchers.IO) {
-                    check(directory.isDirectory || directory.mkdirs())
+                    require(directory.isDirectory || directory.mkdirs())
                     apk.delete()
                     delta.delete()
                     github.download(release.version, asset, if (patch == null) apk else delta) { bytes ->
@@ -242,7 +242,7 @@ internal class UpdateController(context: Context, private val diagnostics: Diagn
                     }
                     val id = installer.createSession(params)
                     try {
-                        check(prefs.edit().putInt("installSession", id).commit())
+                        require(prefs.edit().putInt("installSession", id).commit())
                         installer.openSession(id).use { session ->
                             session.openWrite("base.apk", 0, apk.length()).use { output ->
                                 apk.inputStream().buffered().use { input -> input.copyTo(output, 64 * 1024) }
@@ -266,6 +266,23 @@ internal class UpdateController(context: Context, private val diagnostics: Diagn
                 diagnostics.log("update.install.failed")
             }
         }
+    }
+
+    fun cancelInstall() {
+        if (_state.value.stage !in setOf(UpdateStage.INSTALLING, UpdateStage.CONFIRMATION) || job?.isActive == true) return
+        val id = prefs.getInt("installSession", -1)
+        if (id >= 0) {
+            try {
+                app.packageManager.packageInstaller.abandonSession(id)
+            } catch (_: Exception) {
+                _state.update { it.copy(notice = "Установка уже обрабатывается Android.", failed = true) }
+                return
+            }
+        }
+        prefs.edit().remove("installSession").apply()
+        _confirmation.value = null
+        _state.update { it.copy(stage = if (it.release != null && apk.isFile) UpdateStage.READY else UpdateStage.IDLE,
+            notice = "Установка отменена.", failed = false) }
     }
 
     @Suppress("DEPRECATION")

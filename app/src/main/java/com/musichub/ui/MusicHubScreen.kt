@@ -8,6 +8,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -38,6 +39,10 @@ fun MusicHubScreen(controller: MediaController?, connectionFailed: Boolean, mode
     val message by model.message.collectAsStateWithLifecycle()
     val sharedTrack by model.sharedTrack.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    val context = LocalContext.current
+    val update by model.updates.state.collectAsStateWithLifecycle()
+    val confirmation by model.updates.confirmation.collectAsStateWithLifecycle()
+    var announcedVersion by rememberSaveable { mutableStateOf<String?>(null) }
     var tab by rememberSaveable { mutableStateOf(Tab.SEARCH) }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -45,6 +50,17 @@ fun MusicHubScreen(controller: MediaController?, connectionFailed: Boolean, mode
     val savedById = remember(saved) { saved.associateBy { it.id } }
     val lifecycleOwner = LocalLifecycleOwner.current
     val lifecycleState by lifecycleOwner.lifecycle.currentStateFlow.collectAsState()
+    LaunchedEffect(model) { model.updates.check() }
+    LaunchedEffect(update.release?.version, lifecycleState) {
+        val version = update.release?.version ?: return@LaunchedEffect
+        if (!lifecycleState.isAtLeast(Lifecycle.State.STARTED) || announcedVersion == version) return@LaunchedEffect
+        announcedVersion = version
+        if (snackbar.showSnackbar("Доступно обновление " + version, actionLabel = "Настройки",
+                duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) settingsOpen = true
+    }
+    LaunchedEffect(confirmation, lifecycleState) {
+        if (confirmation != null && lifecycleState.isAtLeast(Lifecycle.State.RESUMED)) model.updates.confirm(context)
+    }
     val animatePlayback = playback.audible && lifecycleState.isAtLeast(Lifecycle.State.STARTED)
     val showRecommendations = !settingsOpen && tab == Tab.SEARCH && query.isBlank() &&
         lifecycleState.isAtLeast(Lifecycle.State.STARTED)

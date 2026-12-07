@@ -15,6 +15,7 @@ import com.musichub.network.AudioPriority
 import com.musichub.player.PlaybackCache
 import com.musichub.extractor.YouTube
 import com.musichub.diagnostics.Diagnostics
+import com.musichub.update.UpdateController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -27,6 +28,7 @@ class MusicHubApp : Application() {
     val downloads by lazy { Downloads(this) }
     val settings by lazy { SettingsStore(this) }
     val diagnostics by lazy { Diagnostics(this) }
+    internal val updates by lazy { UpdateController(this, diagnostics) }
     val audioPriority = AudioPriority()
     val playbackCache by lazy { PlaybackCache(this, diagnostics) }
     val audioTransfer by lazy { AudioDownloadEngine(this, playbackCache, audioPriority) }

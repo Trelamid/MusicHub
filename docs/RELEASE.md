@@ -116,7 +116,7 @@ make install APK=app/build/outputs/signed/MusicHub-v0.2.14.apk
 
 ## 6. GitHub Release
 
-Пример ниже относится к ранее предоставленному APK v0.2.11. Для новых версий используйте фактические versionName/versionCode, соответствующий APK и актуальные release notes. Перед публикацией v0.2.14 проверьте Android-сборку, OAuth, резервное копирование и обмен треками. Production-хост `musichub.6969inot69.workers.dev` задан по умолчанию; используйте прежний сертификат подписи для App Links. См. [проверку Cloudflare и App Links](SHARING.md).
+Пример ниже относится к ранее предоставленному APK v0.2.11. Для новых версий используйте фактические versionName/versionCode, соответствующий APK и актуальные release notes. Перед публикацией v0.2.14 проверьте Android-сборку, OAuth, резервное копирование и обмен треками. Production-хост `musichub-app.pages.dev` фиксирован; используйте прежний сертификат подписи для App Links. См. [проверку Cloudflare и App Links](SHARING.md).
 
 Предоставленный разработчиком APK с именем `MusicHub-v0.2.10.apk` фактически имеет versionName 0.2.11 и versionCode 16. Для публикации переименуйте его в `MusicHub-v0.2.11.apk` без изменения содержимого и сверьте [SHA-256](releases/v0.2.11.sha256).
 

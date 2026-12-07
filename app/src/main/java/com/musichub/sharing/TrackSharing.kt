@@ -12,7 +12,7 @@ import com.musichub.core.Track
 import com.musichub.core.TrackLinks
 
 internal object TrackSharing {
-    val host: String get() = BuildConfig.MUSICHUB_LINK_HOST
+    private val host: String get() = BuildConfig.MUSICHUB_LINK_HOST
 
     fun link(track: Track): String = TrackLinks.share(track.id, host)
 
@@ -37,8 +37,6 @@ internal object TrackSharing {
         val text = buildString {
             append(link).append('\n').append(track.title.take(240))
             if (track.channel.isNotBlank()) append(" — ").append(track.channel.take(160))
-            // When HTTPS App Links are explicitly disabled, include a clickable public fallback.
-            if (host.isEmpty()) append('\n').append(TrackLinks.youtube(track.id))
         }
         val intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
         for (target in packages) {

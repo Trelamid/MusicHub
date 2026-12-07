@@ -1,21 +1,10 @@
-import java.util.Locale
-
 plugins {
     id("com.android.application")
     kotlin("android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
 }
-val linkHost = providers.gradleProperty("musichubLinkHost")
-    .orElse(providers.environmentVariable("MUSICHUB_LINK_HOST")).orElse("musichub.6969inot69.workers.dev")
-    .get().trim().lowercase(Locale.ROOT)
-val linkHostPattern = Regex("""(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?""")
-require(linkHost.isEmpty() || (linkHost.matches(linkHostPattern) &&
-    linkHost !in setOf("youtube.com", "youtu.be", "google.com", "googlevideo.com") &&
-    listOf(".youtube.com", ".google.com", ".googlevideo.com", ".invalid", ".test", ".example", ".localhost")
-        .none { linkHost.endsWith(it) })) {
-    "MUSICHUB_LINK_HOST must be an owned DNS hostname without scheme, port or path"
-}
+val linkHost = "musichub-app.pages.dev"
 
 android {
     namespace = "com.musichub"
@@ -29,7 +18,7 @@ android {
         versionCode = 19
         versionName = "0.2.14"
         buildConfigField("String", "MUSICHUB_LINK_HOST", "\"$linkHost\"")
-        if (linkHost.isNotEmpty()) manifestPlaceholders["musicHubLinkHost"] = linkHost
+        manifestPlaceholders["musicHubLinkHost"] = linkHost
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     compileOptions {
@@ -38,11 +27,8 @@ android {
         isCoreLibraryDesugaringEnabled = true
     }
     buildFeatures { compose = true; buildConfig = true }
-    if (linkHost.isNotEmpty()) {
-        // The production host is enabled by default; an explicit empty override disables App Links.
-        sourceSets.getByName("debug").manifest.srcFile("src/links/AndroidManifest.xml")
-        sourceSets.getByName("release").manifest.srcFile("src/links/AndroidManifest.xml")
-    }
+    sourceSets.getByName("debug").manifest.srcFile("src/links/AndroidManifest.xml")
+    sourceSets.getByName("release").manifest.srcFile("src/links/AndroidManifest.xml")
 }
 kotlin { jvmToolchain(17) }
 ksp { arg("room.schemaLocation", "${projectDir}/schemas") }

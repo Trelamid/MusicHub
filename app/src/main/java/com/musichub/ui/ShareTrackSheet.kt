@@ -57,9 +57,6 @@ internal fun ShareTrackSheet(track: Track, saved: Boolean, onDismiss: () -> Unit
                     onDismiss(); TrackSharing.send(context, track)
                 }
             }
-            if (TrackSharing.host.isEmpty()) Text(
-                "В этой сборке ссылка MusicHub открывается не во всех мессенджерах. При отправке добавляется ссылка YouTube; её можно передать в MusicHub через меню «Поделиться».",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

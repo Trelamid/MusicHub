@@ -1,18 +1,20 @@
-# Release readiness — 0.2.13
+# Release readiness — 0.2.14
 
 ## v0.2.14 checks (pending Android acceptance)
+
+- Production sharing moved to `musichub-app.pages.dev` after the owner confirmed Pages deployment. Fixed single host for both debug and release; no legacy Workers domain or host overrides. Added regression assertion rejecting the former domain. Existing landing-page URI and incoming YouTube shares remain available. Public endpoint fetch was unavailable; Android domain verification and build are pending.
 
 - Two previous release lint errors fixed in master (LocalActivity and explicit exported flag in App Links overlay); user confirmed release compilation before this iteration.
 - Streaming library ZIP export/import implemented with exact-length and CRC checks, bounds and duplicate-safe merge. Six JVM archive test methods passed in a standalone Kotlin/JDK 17-targeted harness, including byte-for-byte audio/cover round trip, metadata, skip, empty archive, malformed header/path, length mismatch and size bounds. Production/test Git blob hashes matched 19ba7a6b334507c357135e5f2820197c29d5f02e and 4625407e253832f54ecc19cbd9c658ca249a0c07 (test annotations removed only for the local harness). Added real Room instrumentation test for merge, duplicate preservation, original saved dates, cover restoration, repeated import and malformed input; Android document picker, Room integration and actual restore require on-device checks. The new Android tests were not compiled or run.
 - Google system account picker + AuthorizationClient read-only scope replaces cookie import; metadata requests isolated to youtube.googleapis.com. Legacy local session retired. Official API returns liked videos, not the personal home recommendation feed. Owner must configure Google Cloud Android OAuth client and enable YouTube Data API v3. No actual OAuth exchange or Android build verified here.
-- No changes to playback/download engines, signing key, database schema or App Links host. Android SDK/Gradle and device unavailable in this environment. No claim of release readiness until make release and on-device acceptance.
+- No changes to playback/download engines, signing key or database schema. Android SDK/Gradle and device unavailable in this environment. No claim of release readiness until make release and on-device acceptance.
 
 
 Status: TRACK SHARING / LOCAL LINK AND LANDING TESTS PASS / ANDROID BUILD, DEVICE AND DOMAIN ACCEPTANCE PENDING.
 
 - Standalone Kotlin execution: 7/7 TrackLinks tests passed with the existing isTrackId implementation reproduced exactly (JUnit annotations removed only in standalone harness). Tests cover custom/HTTPS links, normal YouTube shares, malicious hosts, malformed IDs, duplicate parameters, oversized inputs and host validation.
 - Node.js: 9/9 landing/association scenarios passed; four vector resource XML documents parsed successfully. The public SHA-256 certificate fingerprint in the static assetlinks.json was verified using keytool against the developer-provided v0.2.11 APK (file SHA-256 5d2a68d09b638ab21132db2a5a64381667cb25a5007852afac51e3fc5b4f1e6b).
-- No Gradle/Android SDK or connected device in the execution environment. Android build, instrumentation, messaging apps, domain verification and real metadata lookup not run. No signed v0.2.13 APK produced. Owner dashboard screenshot shows Ready for `musichub.6969inot69.workers.dev`; this is the default build host. Public HTTP requests failed DNS resolution in the local environment and the web fetch could not access the URLs. Live site availability and domain verification remain unconfirmed. The actual GitHub v0.2.11 release is published, with an asset named MusicHub-v0.2.10.apk; remote APK bytes were not reverified.
+- No Gradle/Android SDK or connected device in the execution environment. Android build, instrumentation, messaging apps, domain verification and real metadata lookup not run. No signed v0.2.13 APK produced. Owner dashboard screenshot showed Ready for the former Workers deployment (superseded by Pages in v0.2.14). Public HTTP requests failed DNS resolution in the local environment and the web fetch could not access the URLs. Live site availability and domain verification remain unconfirmed. The actual GitHub v0.2.11 release is published, with an asset named MusicHub-v0.2.10.apk; remote APK bytes were not reverified.
 - Acceptance and deployment instructions: [docs/SHARING.md](docs/SHARING.md). Previous v0.2.12 account acceptance remains pending. Historical checks below are not new regression results.
 
 ## Cloudflare deployment configuration (v0.2.13)

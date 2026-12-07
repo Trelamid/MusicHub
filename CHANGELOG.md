@@ -4,13 +4,14 @@
 
 - Library export/import via Android document picker. Streamed ZIP, bounded entries, duplicate-safe merge, saved dates and covers, progress, partial-import reporting. No account data or logs.
 - Empty search now offers direct Google account connection.
+- Migrated all MusicHub HTTPS sharing and App Links to the sole fixed Cloudflare Pages host `musichub-app.pages.dev`; no legacy Workers host or configurable host override. The landing-page custom URI and incoming YouTube shares remain supported.
 - Replaced manual cookie import with Google Play Services AuthorizationClient, read-only YouTube Data API for up to 50 public liked videos, explicit unlink/revoke and local legacy-session cleanup. The actual personal home feed is not available via the official API. OAuth client setup and Android acceptance are pending.
 
 ## Version 0.2.13
 
 - Player share button and bottom sheet: Telegram, WhatsApp, copy link and Android Sharesheet. Shares only public track identifiers and metadata, never a signed media URL or session.
 - Cold/warm incoming MusicHub deep links and YouTube text shares. Local saved track first, separate metadata lookup otherwise; reuse the existing playback queue. Strict URL/ID validation, cancellation and one-time request consumption.
-- HTTPS App Links use the owner's Cloudflare Workers Static Assets production host `musichub.6969inot69.workers.dev` by default. Dashboard deployment is Ready; independent HTTPS verification and Android acceptance are pending. An explicit empty host override retains the custom URI and YouTube fallback.
+- HTTPS App Links and a static Cloudflare landing site were introduced; the original Workers configuration was superseded in v0.2.14.
 - No changes to playback service, download engine, search resolver or account session storage.
 
 ## Version 0.2.12

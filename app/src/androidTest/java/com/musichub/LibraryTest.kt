@@ -13,6 +13,7 @@ import kotlinx.coroutines.withContext
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.UUID
 
@@ -72,6 +73,58 @@ class LibraryTest {
             assertFalse(library.coverFile(second.id).exists())
         } finally {
             database.close()
+            directory.deleteRecursively()
+        }
+        Unit
+    }
+
+    @Test fun backupRestoresMissingTracksWithoutReplacingExistingOnes() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<MusicHubApp>()
+        val directory = File(app.cacheDir, "backup-test-" + UUID.randomUUID())
+        val sourceDatabase = Room.inMemoryDatabaseBuilder(app, MusicDatabase::class.java).build()
+        val targetDatabase = Room.inMemoryDatabaseBuilder(app, MusicDatabase::class.java).build()
+        val source = Library(File(directory, "source"), sourceDatabase.saved())
+        val target = Library(File(directory, "target"), targetDatabase.saved())
+        val first = Track("testtrack01", "First", "Test", 1_000)
+        val second = Track("testtrack02", "Second", "Test", 2_000)
+        val firstAudio = byteArrayOf(1, 2, 3)
+        val secondAudio = ByteArray(4096) { it.toByte() }
+        val cover = byteArrayOf(8, 9, 10)
+        try {
+            source.publish(first, source.temporaryFile(first.id).apply { writeBytes(firstAudio) })
+            source.publish(second, source.temporaryFile(second.id).apply { writeBytes(secondAudio) })
+            assertTrue(source.saveCover(second.id, cover))
+            val original = source.tracks.first().associateBy { it.id }
+            val output = ByteArrayOutputStream()
+            source.exportBackup(output) { _, _, _ -> }
+            val archive = output.toByteArray()
+            val existing = first.copy(title = "Existing")
+            val existingAudio = byteArrayOf(7, 7)
+            target.publish(existing, target.temporaryFile(first.id).apply { writeBytes(existingAudio) })
+
+            assertEquals(1, target.importBackup(archive.inputStream()) { _, _, _ -> })
+            val merged = target.tracks.first().associateBy { it.id }
+            assertEquals(existing.title, merged[first.id]?.title)
+            assertArrayEquals(existingAudio, target.file(first.id).readBytes())
+            assertEquals(original[second.id], merged[second.id])
+            assertArrayEquals(secondAudio, target.file(second.id).readBytes())
+            assertArrayEquals(cover, target.coverFile(second.id).readBytes())
+
+            target.remove(first.id)
+            assertEquals(1, target.importBackup(archive.inputStream()) { _, _, _ -> })
+            assertEquals(original, target.tracks.first().associateBy { it.id })
+            assertArrayEquals(firstAudio, target.file(first.id).readBytes())
+            assertEquals(0, target.importBackup(archive.inputStream()) { _, _, _ -> })
+            assertEquals(2, target.tracks.first().size)
+            try {
+                target.importBackup(byteArrayOf(1, 2, 3).inputStream()) { _, _, _ -> }
+                fail("Invalid archive was accepted")
+            } catch (_: java.io.IOException) { }
+            assertEquals(original, target.tracks.first().associateBy { it.id })
+            assertEquals(original, source.tracks.first().associateBy { it.id })
+        } finally {
+            sourceDatabase.close()
+            targetDatabase.close()
             directory.deleteRecursively()
         }
         Unit

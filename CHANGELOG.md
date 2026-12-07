@@ -2,6 +2,8 @@
 
 ## Version 0.2.15
 
+- Compact YouTube account settings with a link button, connected-state check icon, icon-only unlink/retry actions and conditional diagnostics. Moved link-opening settings below automatic track saving.
+
 - Android VIEW filters for public YouTube, YouTube Music and youtu.be video URLs, with exact watch paths and fixed-length short/Shorts/live paths. User-initiated Settings action opens Android's supported-link settings (app details fallback on older devices). No automatic claim of third-party domain ownership.
 - Reuse the existing validated shared-track pipeline; YouTube Music links now supported. No account or playback-engine changes. Manifest resolution and end-to-end routing need on-device verification.
 

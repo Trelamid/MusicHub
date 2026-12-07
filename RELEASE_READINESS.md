@@ -2,6 +2,8 @@
 
 ## v0.2.15 checks (pending Android acceptance)
 
+- Settings presentation updated: YouTube account uses a compact link/connected row, accessible icon actions and progress/error states; link-opening group follows downloads/auto-save. OAuth controller and settings actions unchanged. Static source verification pending Android build and UI acceptance.
+
 - Added separate unverified web intent filters for YouTube and youtu.be, official Settings entry point with API-level fallback, Music YouTube parsing and positive/negative regression tests. Existing Pages autoVerify filter, shared-track path, signing and OAuth are unchanged. No new permissions or dependencies. Standalone Kotlin/JVM 17-targeted harness: all 9 TrackLinks test methods passed. Exact Git blobs verified for TrackLinks.kt c820f7b6dedf8aeb19b9c3204cc33cbc5f3eb444, TrackLinksTest.kt 12924fb9e01ede437219e734fcc5a4ef74749d9c and Track.kt f70f2c6454cd46a7be0552e6e8b668fa3fb94de1; only test annotations were removed in the local harness. Added instrumentation test for declared manifest resolution and validated ID extraction (not executed). Actual Android build/lint, manual supported-domain selection, cold/warm starts and messenger routing still need testing. Android 8–11 may not automatically verify the Pages domain with mixed hosts; Android 12+ user selection and embedded browsers are OS-dependent.
 
 ## v0.2.14 checks (pending Android acceptance)

@@ -50,15 +50,6 @@ fun SettingsScreen(settings: AppSettings, model: MusicViewModel, onLinkAccount: 
         SettingsGroup("Аккаунт YouTube") {
             YouTubeAccountSettings(model.recommendations, onLinkAccount)
         }
-        SettingsGroup("Открытие ссылок") {
-            Text("Открывайте ссылки на отдельные видео YouTube и YouTube Music в MusicHub.",
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Button(onClick = { openSupportedLinksSettings(context) }, modifier = Modifier.fillMaxWidth()) {
-                Text("Открывать ссылки YouTube")
-            }
-            Text("В системных настройках включите открытие поддерживаемых ссылок и выберите домены YouTube. Если они заняты приложением YouTube или YouTube Music, сначала отключите открытие ссылок у этих приложений. Чтобы вернуть обычное поведение, снимите выбор доменов у MusicHub.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
         SettingsGroup("Оформление") {
             AppTheme.entries.forEach { theme ->
                 val label = when (theme) {
@@ -98,6 +89,15 @@ fun SettingsScreen(settings: AppSettings, model: MusicViewModel, onLinkAccount: 
                     model.setAutoSave(it)
                 })
             }
+        }
+        SettingsGroup("Открытие ссылок") {
+            Text("Открывайте ссылки на отдельные видео YouTube и YouTube Music в MusicHub.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Button(onClick = { openSupportedLinksSettings(context) }, modifier = Modifier.fillMaxWidth()) {
+                Text("Открывать ссылки YouTube")
+            }
+            Text("В системных настройках включите открытие поддерживаемых ссылок и выберите домены YouTube. Если они заняты приложением YouTube или YouTube Music, сначала отключите открытие ссылок у этих приложений. Чтобы вернуть обычное поведение, снимите выбор доменов у MusicHub.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         SettingsGroup("Резервная копия медиатеки") {
             Text("Сохраните ZIP-архив вне приложения, чтобы восстановить музыку после переустановки или перенести её на другой телефон.",

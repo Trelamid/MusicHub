@@ -5,7 +5,7 @@ import java.util.Locale
 
 /** Links contain only a public video ID; never a stream URL, local path or session. */
 object TrackLinks {
-    private val webHosts = setOf("youtube.com", "www.youtube.com", "m.youtube.com")
+    private val webHosts = setOf("youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com")
     private val candidate = Regex("""(?:https?://|musichub://)[^\s<>"'\u0000-\u001f]+""", RegexOption.IGNORE_CASE)
     private val hostPattern = Regex("""(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?""")
 

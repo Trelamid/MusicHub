@@ -15,8 +15,8 @@ android {
         applicationId = "com.musichub"
         minSdk = 26
         targetSdk = 36
-        versionCode = 19
-        versionName = "0.2.14"
+        versionCode = 20
+        versionName = "0.2.15"
         buildConfigField("String", "MUSICHUB_LINK_HOST", "\"$linkHost\"")
         manifestPlaceholders["musicHubLinkHost"] = linkHost
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

@@ -1,5 +1,12 @@
 package com.musichub.ui
 
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -12,6 +19,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.musichub.R
@@ -24,6 +32,7 @@ import java.time.format.DateTimeFormatter
 
 @Composable
 fun SettingsScreen(settings: AppSettings, model: MusicViewModel, onLinkAccount: () -> Unit) {
+    val context = LocalContext.current
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         uri?.let(model::exportLogs)
     }
@@ -40,6 +49,15 @@ fun SettingsScreen(settings: AppSettings, model: MusicViewModel, onLinkAccount: 
         verticalArrangement = Arrangement.spacedBy(20.dp)) {
         SettingsGroup("Аккаунт YouTube") {
             YouTubeAccountSettings(model.recommendations, onLinkAccount)
+        }
+        SettingsGroup("Открытие ссылок") {
+            Text("Открывайте ссылки на отдельные видео YouTube и YouTube Music в MusicHub.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Button(onClick = { openSupportedLinksSettings(context) }, modifier = Modifier.fillMaxWidth()) {
+                Text("Открывать ссылки YouTube")
+            }
+            Text("В системных настройках включите открытие поддерживаемых ссылок и выберите домены YouTube. Если они заняты приложением YouTube или YouTube Music, сначала отключите открытие ссылок у этих приложений. Чтобы вернуть обычное поведение, снимите выбор доменов у MusicHub.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         SettingsGroup("Оформление") {
             AppTheme.entries.forEach { theme ->
@@ -123,6 +141,23 @@ fun SettingsScreen(settings: AppSettings, model: MusicViewModel, onLinkAccount: 
         text = { Text("Все накопленные диагностические записи будут удалены.") },
         confirmButton = { TextButton(onClick = { confirmClear = false; model.clearLogs() }) { Text("Очистить") } },
         dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Отмена") } })
+}
+
+private fun openSupportedLinksSettings(context: Context) {
+    val packageUri = Uri.fromParts("package", context.packageName, null)
+    val actions = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+        listOf(Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS, Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+    else listOf(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+    for (action in actions) {
+        try {
+            context.startActivity(Intent(action, packageUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return
+        } catch (_: ActivityNotFoundException) {
+        } catch (_: SecurityException) {
+        }
+    }
+    Toast.makeText(context, "Откройте настройки Android → Приложения → MusicHub → Открывать по умолчанию.",
+        Toast.LENGTH_LONG).show()
 }
 
 @Composable

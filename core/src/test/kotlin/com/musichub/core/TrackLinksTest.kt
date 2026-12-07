@@ -32,9 +32,23 @@ class TrackLinksTest {
 
     @Test fun readsCommonYouTubeShareFormats() {
         for (url in listOf(TrackLinks.youtube(id), "https://youtu.be/$id?si=abc", "https://m.youtube.com/watch?feature=share&v=$id",
-            "https://www.youtube.com/shorts/$id?si=x", "https://www.youtube.com/live/$id")) {
+            "https://www.youtube.com/shorts/$id?si=x", "https://www.youtube.com/live/$id",
+            "https://music.youtube.com/watch?v=$id", "https://youtube.com/watch?v=$id&list=PLabc",
+            "http://youtu.be/$id")) {
             assertEquals(id, TrackLinks.fromUri(url, host), url)
         }
+    }
+
+    @Test fun rejectsNonVideoYouTubeLinks() {
+        for (domain in listOf("youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com")) {
+            for (path in listOf("/", "/playlist?list=PLabc", "/channel/$id", "/results?search_query=$id",
+                "/watch", "/watch?v=$id&v=abcdefghijk", "/shorts/$id/extra", "/live/", "/embed/$id")) {
+                val url = "https://$domain$path"
+                assertNull(TrackLinks.fromUri(url, host), url)
+            }
+        }
+        assertNull(TrackLinks.fromUri("https://youtu.be/", host))
+        assertNull(TrackLinks.fromUri("https://youtu.be/$id/extra", host))
     }
 
     @Test fun readsSharedText() {
@@ -46,7 +60,7 @@ class TrackLinksTest {
         for (url in listOf("https://www.youtube.com.evil.org/watch?v=$id", "https://evil.org/watch?v=$id",
             "https://www.youtube.com@evil.org/watch?v=$id", "https://evil.org@www.youtube.com/watch?v=$id",
             "https://www.youtube.com:443/watch?v=$id", "https://www.youtube.com:/watch?v=$id",
-            "https://music.youtube.com/watch?v=$id", "https://other.example.org/track/?v=$id",
+            "https://music.youtube.com.evil.org/watch?v=$id", "https://other.example.org/track/?v=$id",
             "file:///track/$id", "musichub://audio/$id")) assertNull(TrackLinks.fromUri(url, host), url)
     }
 

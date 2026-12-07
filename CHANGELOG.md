@@ -1,5 +1,10 @@
 # MusicHub — история изменений
 
+## Version 0.2.15
+
+- Android VIEW filters for public YouTube, YouTube Music and youtu.be video URLs, with exact watch paths and fixed-length short/Shorts/live paths. User-initiated Settings action opens Android's supported-link settings (app details fallback on older devices). No automatic claim of third-party domain ownership.
+- Reuse the existing validated shared-track pipeline; YouTube Music links now supported. No account or playback-engine changes. Manifest resolution and end-to-end routing need on-device verification.
+
 ## Version 0.2.14
 
 - `make release` now writes the verified signed APK directly to `app/build/outputs/signed/MusicHub.apk`, matching the stable GitHub Latest download URL. No manual rename required; versionName/versionCode and verification-before-replacement remain unchanged.

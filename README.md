@@ -6,7 +6,7 @@
   <p><strong>Только аудиопоток · Меньше трафика · Офлайн-медиатека · Без регистрации в MusicHub</strong></p>
   <p><a href="#установка"><strong>Установить MusicHub</strong></a> · <a href="#галерея">Посмотреть интерфейс</a></p>
   <p>
-    <img src="https://img.shields.io/badge/version-0.2.14-75E6B5?style=flat-square" alt="Version 0.2.14">
+    <img src="https://img.shields.io/badge/version-0.2.15-75E6B5?style=flat-square" alt="Version 0.2.15">
     <img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android 8.0+">
   </p>
 </div>
@@ -46,7 +46,7 @@
 
 ## Делись музыкой
 
-Кнопка «Поделиться» в плеере открывает панель Telegram, WhatsApp, копирования ссылки и других приложений. Ссылки YouTube можно отправлять в MusicHub из системного меню. HTTPS-ссылки используют [production-хост Cloudflare](https://musichub-app.pages.dev/), единственный домен обмена MusicHub. Автоматическое открытие требует подписанного APK и подтверждения домена Android; проверка на устройстве ещё не выполнена. [Как настроить обмен треками](docs/SHARING.md).
+Кнопка «Поделиться» в плеере открывает панель Telegram, WhatsApp, копирования ссылки и других приложений. Ссылки YouTube можно отправлять в MusicHub из системного меню или открывать напрямую после выбора поддерживаемых доменов в «Настройки → Открытие ссылок». Android требует явного выбора пользователя для доменов YouTube. HTTPS-ссылки используют [production-хост Cloudflare](https://musichub-app.pages.dev/), единственный домен обмена MusicHub. Автоматическое открытие требует подписанного APK и подтверждения домена Android; проверка на устройстве ещё не выполнена. [Как настроить обмен треками](docs/SHARING.md).
 
 ## Начни слушать
 
@@ -70,7 +70,7 @@
 
 ### Из готового APK
 
-Предыдущий релиз [v0.2.11](https://github.com/Trelamid/MusicHub/releases/tag/v0.2.11) опубликован. Постоянная ссылка для будущих стабильных релизов: [MusicHub.apk](https://github.com/Trelamid/MusicHub/releases/latest/download/MusicHub.apk). Команда `make release` создаёт одноимённый подписанный APK для Latest Release. Версия 0.2.14 с резервным копированием и новой привязкой аккаунта пока доступна только в исходниках. Сведения о предоставленном для проверки APK v0.2.11: [описание релиза](docs/RELEASE_NOTES.md) и [SHA-256](docs/releases/v0.2.11.sha256).
+Предыдущий релиз [v0.2.11](https://github.com/Trelamid/MusicHub/releases/tag/v0.2.11) опубликован. Постоянная ссылка для будущих стабильных релизов: [MusicHub.apk](https://github.com/Trelamid/MusicHub/releases/latest/download/MusicHub.apk). Команда `make release` создаёт одноимённый подписанный APK для Latest Release. Текущая версия исходников 0.2.15 добавляет прямое открытие ссылок YouTube. Сведения о предоставленном для проверки APK v0.2.11: [описание релиза](docs/RELEASE_NOTES.md) и [SHA-256](docs/releases/v0.2.11.sha256).
 
 1. Передайте APK на Android-устройство (Android 8.0 или новее).
 2. Откройте файл и разрешите установку из используемого источника, если Android запросит это.
@@ -171,7 +171,7 @@ make install APK=app/build/outputs/apk/debug/app-debug.apk
 
 ## Релиз для RuStore
 
-Для публикации нужен APK, подписанный постоянным релизным ключом. Текущая версия исходников: **0.2.14**, `versionCode = 19`, пакет `com.musichub`.
+Для публикации нужен APK, подписанный постоянным релизным ключом. Текущая версия исходников: **0.2.15**, `versionCode = 20`, пакет `com.musichub`.
 
 ```bash
 make release

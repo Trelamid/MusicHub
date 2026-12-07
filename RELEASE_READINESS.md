@@ -1,4 +1,8 @@
-# Release readiness — 0.2.14
+# Release readiness — 0.2.15
+
+## v0.2.15 checks (pending Android acceptance)
+
+- Added separate unverified web intent filters for YouTube and youtu.be, official Settings entry point with API-level fallback, Music YouTube parsing and positive/negative regression tests. Existing Pages autoVerify filter, shared-track path, signing and OAuth are unchanged. No new permissions or dependencies. Added instrumentation test for declared manifest resolution and validated ID extraction. Actual Android build/lint, manual supported-domain selection, cold/warm starts and messenger routing still need testing. Android 8–11 may not automatically verify the Pages domain with mixed hosts; Android 12+ user selection and embedded browsers are OS-dependent.
 
 ## v0.2.14 checks (pending Android acceptance)
 

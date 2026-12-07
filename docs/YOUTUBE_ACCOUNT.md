@@ -25,3 +25,10 @@ keytool -list -v -keystore "$HOME/MusicHub-release.jks" -alias musichub
 Публикация для внешних пользователей может потребовать проверки OAuth-приложения и соответствия политикам YouTube API Services. В частности, наличие аудиоплеера и офлайн-сохранения требует отдельной проверки условий API и прав на контент. Факт добавления OAuth-кода не означает одобрения Google.
 
 Документация: https://developer.android.com/identity/authorization ; https://developers.google.com/youtube/v3/docs/videos/list ; https://developers.google.com/youtube/v3/docs/activities/list .
+
+
+## Если привязка не работает
+
+Кнопка «Привязать аккаунт Google» не создаёт OAuth-клиент автоматически. Один раз настройте проект в [Google Cloud](https://console.cloud.google.com/), включите [YouTube Data API v3](https://console.cloud.google.com/apis/library/youtube.googleapis.com), создайте Android OAuth client на странице [Clients](https://console.cloud.google.com/auth/clients), укажите `com.musichub` и SHA-1 сертификата **установленного APK** (не SHA-256 из assetlinks.json). Для Testing добавьте аккаунт в [Audience → Test users](https://console.cloud.google.com/auth/audience). После настройки повторите вход; для одной лишь серверной настройки пересборка APK не требуется.
+
+Экспорт диагностики фиксирует этапы `youtube.account.*`, числовые коды Google, состояние Play Services, HTTP-статусы и только разрешённые машинные причины API. Код 10 указывает на конфигурацию приложения; HTTP 403 с SERVICE_DISABLED/accessNotConfigured — на проблему доступности API для проекта; HTTP 401 — на отказ авторизации. Не передавайте пароли, access token, cookies или закрытый ключ. Отдельные ошибки доступны в интерфейсе. Отсутствие событий в старом логе не подтверждает конкретную причину.

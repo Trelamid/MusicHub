@@ -10,10 +10,14 @@ import com.google.android.gms.auth.api.identity.AuthorizationResult
 import com.google.android.gms.auth.api.identity.ClearTokenRequest
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.auth.api.identity.RevokeAccessRequest
+import com.google.android.gms.common.GoogleApiAvailability
+import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.android.gms.common.api.Scope
 import com.musichub.core.HomeException
 import com.musichub.core.HomeFailure
 import com.musichub.core.Track
+import com.musichub.diagnostics.Diagnostics
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -37,12 +41,15 @@ data class HomeRecommendationsUi(
 )
 
 /** Main-dispatcher state machine. Google owns token storage. */
-class HomeRecommendationsController internal constructor(context: Context, private val scope: CoroutineScope) {
+class HomeRecommendationsController internal constructor(context: Context, private val scope: CoroutineScope,
+                                                       private val diagnostics: Diagnostics) {
     private val app = context.applicationContext
     private val prefs = app.getSharedPreferences("youtube-account", Context.MODE_PRIVATE)
     private val scopes = listOf(Scope(YOUTUBE_SCOPE))
     private val auth by lazy { Identity.getAuthorizationClient(app) }
-    private val client = YouTubeAccountClient()
+    private val client = YouTubeAccountClient { status ->
+        diagnostics.log("youtube.account.api.response", mapOf("httpStatus" to status.toLong()))
+    }
     private var account = prefs.getString("account", null)?.takeIf { it.isNotBlank() }?.let { Account(it, GOOGLE_TYPE) }
     private val _state = MutableStateFlow(HomeRecommendationsUi(linked = account != null))
     val state = _state.asStateFlow()
@@ -88,6 +95,7 @@ class HomeRecommendationsController internal constructor(context: Context, priva
     /** Return true when the UI must launch the Android account picker. */
     fun beginLink(): Boolean {
         if (_state.value.busy) return false
+        diagnostics.log("youtube.account.link.begin")
         val selected = account
         if (selected != null) {
             authorize(selected, allowConsent = true)
@@ -102,30 +110,58 @@ class HomeRecommendationsController internal constructor(context: Context, priva
         if (!choosing) return
         choosing = false
         if (name.isNullOrBlank() || type != GOOGLE_TYPE) {
+            diagnostics.log("youtube.account.picker.cancelled")
             _state.value = HomeRecommendationsUi()
             return
         }
+        diagnostics.log("youtube.account.picker.selected")
         authorize(Account(name, GOOGLE_TYPE), allowConsent = true)
     }
 
     fun pickerFailed() {
         if (!choosing) return
         choosing = false
-        _state.value = HomeRecommendationsUi(accountFailure = HomeFailure.SESSION_REJECTED)
+        diagnostics.log("youtube.account.picker.failed")
+        _state.value = HomeRecommendationsUi(accountFailure = HomeFailure.SESSION_REJECTED,
+            accountNotice = "Не удалось открыть системный выбор Google-аккаунта.")
     }
 
     fun takeResolution(): PendingIntent? = _resolution.value.also { _resolution.value = null }
 
-    fun consentFinished(data: Intent?) {
+    fun consentFinished(data: Intent?, resultCode: Int) {
         if (!consent || target == null) return
         consent = false
+        diagnostics.log("youtube.account.consent.result", mapOf("resultCode" to resultCode.toLong(),
+            "hasData" to if (data != null) 1L else 0L))
         if (data == null) {
-            fail(HomeFailure.SESSION_REJECTED)
+            fail(HomeFailure.SESSION_REJECTED, "Google не вернул результат предоставления доступа (код " + resultCode + ").")
             return
         }
         try {
+            // Even a cancelled result can contain an ApiException with the actual error code.
             accept(auth.getAuthorizationResultFromIntent(data), sequence)
-        } catch (_: Exception) { fail(HomeFailure.SESSION_REJECTED) }
+        } catch (error: Exception) { failGoogle("consent", error) }
+    }
+
+    fun consentLaunchFailed(error: Exception) {
+        if (!consent || target == null) return
+        failGoogle("consent.launch", error)
+    }
+
+    private fun failGoogle(stage: String, error: Exception) {
+        val code = (error as? ApiException)?.statusCode
+        diagnostics.log("youtube.account.google.failed", mapOf("statusCode" to (code ?: -1).toLong()),
+            mapOf("stage" to stage, "errorType" to error.javaClass.simpleName))
+        val notice = when (code) {
+            CommonStatusCodes.DEVELOPER_ERROR ->
+                "Ошибка конфигурации OAuth (Google 10). Проверьте Android Client ID, com.musichub и SHA-1 сертификата APK."
+            CommonStatusCodes.NETWORK_ERROR -> "Ошибка подключения к Google (код 7)."
+            CommonStatusCodes.INVALID_ACCOUNT -> "Google не принял выбранный аккаунт (код 5)."
+            CommonStatusCodes.CANCELED -> "Предоставление доступа отменено (Google 16)."
+            else -> if (code != null) "Код ошибки Google: " + code + "."
+                else "Не удалось завершить этап авторизации: " + stage + "."
+        }
+        fail(if (code == CommonStatusCodes.NETWORK_ERROR) HomeFailure.NETWORK else HomeFailure.SESSION_REJECTED, notice)
     }
 
     private fun current(id: Long): Boolean = id == sequence && scope.coroutineContext[Job]?.isActive != false
@@ -139,6 +175,13 @@ class HomeRecommendationsController internal constructor(context: Context, priva
         lastAttempt = SystemClock.elapsedRealtime()
         _state.value = _state.value.copy(busy = true, failure = null, accountFailure = null, accountNotice = null)
         try {
+            val availability = GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(app)
+            diagnostics.log("youtube.account.authorize.start", mapOf("playServicesStatus" to availability.toLong(),
+                "interactive" to if (allowConsent) 1L else 0L))
+            if (availability != 0) {
+                fail(HomeFailure.SESSION_REJECTED, "Google Play Services недоступны (код " + availability + ").")
+                return
+            }
             val authorization = AuthorizationRequest.builder()
                 .setAccount(selected)
                 .setRequestedScopes(scopes)
@@ -147,17 +190,18 @@ class HomeRecommendationsController internal constructor(context: Context, priva
             auth.authorize(authorization).addOnSuccessListener { result ->
                 if (!current(id)) return@addOnSuccessListener
                 if (result.hasResolution()) {
+                    diagnostics.log("youtube.account.authorize.resolution")
                     val pending = result.pendingIntent
                     if (allowConsent && pending != null) {
                         consent = true
                         _resolution.value = pending
-                    } else fail(HomeFailure.SESSION_REJECTED)
+                    } else fail(HomeFailure.SESSION_REJECTED, "Требуется повторное предоставление доступа Google.")
                 } else accept(result, id)
-            }.addOnFailureListener {
-                if (current(id)) fail(HomeFailure.SESSION_REJECTED)
+            }.addOnFailureListener { error ->
+                if (current(id)) failGoogle("authorize", error)
             }
-        } catch (_: Exception) {
-            if (current(id)) fail(HomeFailure.SESSION_REJECTED)
+        } catch (error: Exception) {
+            if (current(id)) failGoogle("authorize", error)
         }
     }
 
@@ -165,8 +209,11 @@ class HomeRecommendationsController internal constructor(context: Context, priva
         if (!current(id)) return
         val selected = target ?: return
         val token = result.accessToken
-        if (token.isNullOrBlank() || result.grantedScopes?.contains(YOUTUBE_SCOPE) != true) {
-            fail(HomeFailure.SESSION_REJECTED)
+        val hasScope = result.grantedScopes?.contains(YOUTUBE_SCOPE) == true
+        diagnostics.log("youtube.account.token.result", mapOf("hasToken" to if (token.isNullOrBlank()) 0L else 1L,
+            "hasScope" to if (hasScope) 1L else 0L))
+        if (token.isNullOrBlank() || !hasScope) {
+            fail(HomeFailure.SESSION_REJECTED, "Google не выдал токен или разрешение youtube.readonly.")
             return
         }
         request = scope.launch {
@@ -183,29 +230,34 @@ class HomeRecommendationsController internal constructor(context: Context, priva
                 account = selected
                 target = null
                 lastAttempt = SystemClock.elapsedRealtime()
+                diagnostics.log("youtube.account.connected", mapOf("tracks" to tracks.size.toLong()))
                 _state.value = HomeRecommendationsUi(linked = true, tracks = tracks)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
                 ensureActive()
                 if (!current(id)) return@launch
-                val failure = (error as? HomeException)?.failure ?: HomeFailure.STORAGE
-                if (failure == HomeFailure.SESSION_REJECTED) {
+                val api = error as? YouTubeApiException
+                val failure = api?.failure ?: (error as? HomeException)?.failure ?: HomeFailure.STORAGE
+                if (api?.httpStatus == 401) {
                     try { auth.clearToken(ClearTokenRequest.builder().setToken(token).build()) }
                     catch (_: Exception) { }
                 }
-                fail(failure)
+                if (api != null) diagnostics.log("youtube.account.api.failed",
+                    mapOf("httpStatus" to api.httpStatus.toLong()), mapOf("reason" to api.reason))
+                fail(failure, api?.notice())
             }
         }
     }
 
-    private fun fail(failure: HomeFailure) {
+    private fun fail(failure: HomeFailure, notice: String? = null) {
+        diagnostics.log("youtube.account.failed", labels = mapOf("failure" to failure.name))
         target = null
         consent = false
         _resolution.value = null
         _state.value = if (account == null || interactive) _state.value.copy(
-            linked = account != null, busy = false, accountFailure = failure)
-        else HomeRecommendationsUi(linked = true, failure = failure)
+            linked = account != null, busy = false, accountFailure = failure, accountNotice = notice)
+        else HomeRecommendationsUi(linked = true, failure = failure, accountNotice = notice)
     }
 
     fun unlink() {

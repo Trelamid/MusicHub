@@ -42,7 +42,7 @@ data class SharedTrackOpen(val id: String, val requestId: Long, val track: Track
 
 class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application.musicHub
-    val recommendations = HomeRecommendationsController(application, viewModelScope)
+    val recommendations = HomeRecommendationsController(application, viewModelScope, app.diagnostics)
     private var searchJob: Job? = null
     private var searchSession: SearchPager<*>? = null
     private var submittedQuery = ""

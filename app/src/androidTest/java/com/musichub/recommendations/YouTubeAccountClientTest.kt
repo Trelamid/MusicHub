@@ -30,4 +30,19 @@ class YouTubeAccountClientTest {
     fun invalidResponseIsRejected() {
         parseLikedVideos("{}")
     }
+
+    @Test fun errorReasonsAreWhitelisted() {
+        assertEquals("SERVICE_DISABLED", youtubeApiErrorReason(
+            """{"error":{"errors":[{"reason":"forbidden"}],"details":[{"reason":"SERVICE_DISABLED","metadata":{"consumer":"private-project"}}]}}"""))
+        assertEquals("insufficientPermissions", youtubeApiErrorReason(
+            """{"error":{"errors":[{"reason":"insufficientPermissions"}]}}"""))
+        assertEquals("unknown", youtubeApiErrorReason(
+            """{"error":{"message":"private account","errors":[{"reason":"unrecognized-secret"}]}}"""))
+        assertEquals("unknown", youtubeApiErrorReason("invalid JSON"))
+    }
+
+    @Test fun quotaFailureIsNotAnAuthorizationRejection() {
+        assertEquals(com.musichub.core.HomeFailure.NETWORK, YouTubeApiException(403, "quotaExceeded").failure)
+        assertEquals(com.musichub.core.HomeFailure.SESSION_REJECTED, YouTubeApiException(401, "unknown").failure)
+    }
 }

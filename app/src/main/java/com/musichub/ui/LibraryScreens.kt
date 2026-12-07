@@ -137,6 +137,10 @@ private fun HomeRecommendationList(state: HomeRecommendationsUi, saved: Map<Stri
                     Column(horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(homeFailureMessage(failure), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        state.accountNotice?.let {
+                            Text(it, style = MaterialTheme.typography.bodySmall,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        }
                         Button(onClick = onLinkAccount, enabled = !state.busy) { Text("Переподключить аккаунт") }
                     }
                 }

@@ -24,15 +24,15 @@ internal fun rememberYouTubeAccountLink(controller: HomeRecommendationsControlle
         } else controller.accountPicked(null, null)
     }
     val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
-        controller.consentFinished(result.data.takeIf { result.resultCode == Activity.RESULT_OK })
+        controller.consentFinished(result.data, result.resultCode)
     }
     val pending by controller.resolution.collectAsStateWithLifecycle()
     LaunchedEffect(pending) {
         val resolution = controller.takeResolution() ?: return@LaunchedEffect
         try {
             consent.launch(IntentSenderRequest.Builder(resolution.intentSender).build())
-        } catch (_: Exception) {
-            controller.consentFinished(null)
+        } catch (error: Exception) {
+            controller.consentLaunchFailed(error)
         }
     }
     return {

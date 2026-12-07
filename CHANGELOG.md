@@ -2,6 +2,8 @@
 
 ## Version 0.2.14
 
+- Added redacted Google authorization diagnostics, consent-result status and YouTube API error reasons to distinguish OAuth configuration, permission and network failures.
+
 - Library export/import via Android document picker. Streamed ZIP, bounded entries, duplicate-safe merge, saved dates and covers, progress, partial-import reporting. No account data or logs.
 - Empty search now offers direct Google account connection.
 - Cloudflare Pages download buttons use a permanent /MusicHub.apk redirect to the latest published GitHub Release; release assets must use the fixed MusicHub.apk filename.

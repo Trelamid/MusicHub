@@ -17,7 +17,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.coroutineContext
 
 /** OAuth is confined to the official read-only metadata endpoint. */
-internal class YouTubeAccountClient {
+internal class YouTubeAccountClient(private val onHttpStatus: (Int) -> Unit = {}) {
     private val http = OkHttpClient.Builder()
         .cookieJar(CookieJar.NO_COOKIES)
         .followRedirects(false)
@@ -33,9 +33,12 @@ internal class YouTubeAccountClient {
             .header("Accept", "application/json")
             .build()
         val result = http.newCall(request).consume { response ->
-            if (response.code == 401 || response.code == 403)
-                throw HomeException(HomeFailure.SESSION_REJECTED)
-            if (!response.isSuccessful) throw HomeException(HomeFailure.NETWORK)
+            onHttpStatus(response.code)
+            if (!response.isSuccessful) {
+                val reason = try { youtubeApiErrorReason(response.peekBody(16 * 1024L).string()) }
+                catch (_: Exception) { "unknown" }
+                throw YouTubeApiException(response.code, reason)
+            }
             val body = response.body ?: throw HomeException(HomeFailure.UNSUPPORTED)
             val limit = 2 * 1024 * 1024
             if (body.contentLength() > limit) throw HomeException(HomeFailure.UNSUPPORTED)
@@ -55,12 +58,53 @@ internal class YouTubeAccountClient {
         result
     } catch (error: CancellationException) {
         throw error
+    } catch (error: YouTubeApiException) {
+        throw error
     } catch (error: HomeException) {
         throw error
     } catch (_: Exception) {
         coroutineContext.ensureActive()
         // Never forward the request, token or API response to diagnostics.
         throw HomeException(HomeFailure.NETWORK)
+    }
+}
+
+/** Retain only known machine-readable reasons; never expose response messages or identifiers. */
+internal fun youtubeApiErrorReason(json: String): String {
+    val error = try { JSONObject(json).getJSONObject("error") } catch (_: Exception) { return "unknown" }
+    val allowed = setOf("accessNotConfigured", "SERVICE_DISABLED", "API_DISABLED", "insufficientPermissions",
+        "ACCESS_TOKEN_SCOPE_INSUFFICIENT", "quotaExceeded", "dailyLimitExceeded", "rateLimitExceeded",
+        "forbidden", "youtubeSignupRequired", "authError", "UNAUTHENTICATED", "PERMISSION_DENIED")
+    val reasons = mutableSetOf<String>()
+    for (field in listOf("errors", "details")) {
+        val array = error.optJSONArray(field) ?: continue
+        for (index in 0 until minOf(array.length(), 32)) {
+            val reason = array.optJSONObject(index)?.optString("reason") ?: continue
+            if (reason in allowed) reasons.add(reason)
+        }
+    }
+    return listOf("SERVICE_DISABLED", "API_DISABLED", "accessNotConfigured", "ACCESS_TOKEN_SCOPE_INSUFFICIENT",
+        "insufficientPermissions", "quotaExceeded", "dailyLimitExceeded", "rateLimitExceeded",
+        "youtubeSignupRequired", "authError", "UNAUTHENTICATED", "PERMISSION_DENIED", "forbidden")
+        .firstOrNull { it in reasons } ?: "unknown"
+}
+
+internal class YouTubeApiException(val httpStatus: Int, val reason: String) : IllegalStateException("YouTube API error") {
+    val failure: HomeFailure get() = when {
+        reason in setOf("quotaExceeded", "dailyLimitExceeded", "rateLimitExceeded") -> HomeFailure.NETWORK
+        httpStatus == 401 || httpStatus == 403 -> HomeFailure.SESSION_REJECTED
+        else -> HomeFailure.NETWORK
+    }
+
+    fun notice(): String = when (reason) {
+        "SERVICE_DISABLED", "API_DISABLED", "accessNotConfigured" ->
+            "YouTube Data API недоступен для OAuth-проекта. Проверьте включение API в Google Cloud."
+        "ACCESS_TOKEN_SCOPE_INSUFFICIENT", "insufficientPermissions" ->
+            "Недостаточно разрешений YouTube (youtube.readonly)."
+        "quotaExceeded", "dailyLimitExceeded", "rateLimitExceeded" ->
+            "Превышен лимит YouTube Data API."
+        "youtubeSignupRequired" -> "Для выбранного Google-аккаунта требуется аккаунт YouTube."
+        else -> "Ответ YouTube Data API: HTTP " + httpStatus + " (" + reason + ")."
     }
 }
 

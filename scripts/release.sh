@@ -13,7 +13,7 @@ build_release() {
     unsigned=app/build/outputs/apk/release/app-release-unsigned.apk
     [[ -s "$unsigned" ]] || fail "Unsigned release APK not found: $unsigned"
     out=app/build/outputs/signed
-    apk="$out/MusicHub-v$version.apk"
+    apk="$out/MusicHub.apk"
     mkdir -p "$out"
     work=$(mktemp -d "$out/.sign.XXXXXX")
     "$tools/zipalign" -P 16 -f 4 "$unsigned" "$work/aligned.apk"

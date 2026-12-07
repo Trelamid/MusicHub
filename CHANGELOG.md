@@ -2,6 +2,8 @@
 
 ## Version 0.2.14
 
+- `make release` now writes the verified signed APK directly to `app/build/outputs/signed/MusicHub.apk`, matching the stable GitHub Latest download URL. No manual rename required; versionName/versionCode and verification-before-replacement remain unchanged.
+
 - Added redacted Google authorization diagnostics, consent-result status and YouTube API error reasons to distinguish OAuth configuration, permission and network failures.
 
 - Library export/import via Android document picker. Streamed ZIP, bounded entries, duplicate-safe merge, saved dates and covers, progress, partial-import reporting. No account data or logs.

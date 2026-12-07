@@ -15,7 +15,7 @@ class ReleaseScriptTest(unittest.TestCase):
         self.log = self.root / "calls"
         self.key = self.home / "MusicHub-release.jks"
         self.out = self.root / "app/build/outputs/signed"
-        self.apk = self.out / "MusicHub-v0.2.11.apk"
+        self.apk = self.out / "MusicHub.apk"
         self.env = dict(os.environ, HOME=str(self.home), SDK=str(self.sdk), CALLS=str(self.log),
                         GRADLE_EXIT="0", ALIGN_EXIT="0", SIGN_EXIT="0", VERIFY_EXIT="0", CHECK_EXIT="0",
                         NO_APK="0", NO_SIGNED="0", RELEASE_SCRIPT=str(Path(__file__).with_name("release.sh").resolve()))
@@ -77,6 +77,17 @@ printf signed > "$7"
         self.assertIn(":app:testReleaseUnitTest :app:lintRelease :app:assembleRelease", log)
         self.assertIn("--ks-key-alias musichub", log)
         self.assertNotIn("--ks-pass", log)
+
+    def test_same_filename_across_versions(self):
+        message, _ = self.run_release()
+        self.assertIn("app/build/outputs/signed/MusicHub.apk", message)
+        self.assertEqual(list(self.out.glob("*.apk")), [self.apk])
+        self.apk.write_text("old verified")
+        self.write(self.root / "app/build.gradle.kts", '        versionName = "0.2.15"\n')
+        message, _ = self.run_release()
+        self.assertEqual(self.apk.read_text(), "signed")
+        self.assertIn("app/build/outputs/signed/MusicHub.apk", message)
+        self.assertEqual(list(self.out.glob("*.apk")), [self.apk])
 
     def test_missing_key_does_not_build_or_create_key(self):
         self.key.unlink()

@@ -2,6 +2,8 @@
 
 ## v0.2.14 checks (pending Android acceptance)
 
+- Fixed the signed release output filename to `MusicHub.apk` for all versions, matching the GitHub Latest asset contract. Updated shell harness, regression test for replacement across versions, release and installation instructions. The real Android build and publishing are separate steps.
+
 - Owner confirmed Google account linking works after Android OAuth client registration and test-user configuration. Added Russian-language public privacy and terms pages, linked from both landing pages, with data processing, revocation and contact details based on the actual implementation. Owner review, Pages deployment, domain ownership verification, in-app policy consent/access and full Google/YouTube policy compliance remain pending. No claim of production OAuth approval.
 
 - Device export confirmed v0.2.14 runs but account linking failed. Existing log had no authorization events, so the exact cause was not established. Added structured OAuth status, consent-result and HTTP diagnostics with allowlisted error reasons only; no tokens, response messages, account identifiers or request headers. Added Android parser tests; build/lint, new tests and actual Google consent remain unverified. Google Cloud setup must be completed by the owner.

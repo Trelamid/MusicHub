@@ -14,7 +14,7 @@ MusicHub передаёт только идентификатор ролика �
 
 ### Скачивание актуального APK
 
-Кнопки на главной странице и странице трека ведут на `/MusicHub.apk`. Файл `web/_redirects` перенаправляет HTTP 302 на https://github.com/Trelamid/MusicHub/releases/latest/download/MusicHub.apk. Каждый публичный стабильный GitHub Release должен содержать проверенный подписанный asset с именем `MusicHub.apk` и быть отмечен Latest. При смене релиза сайт обновлять не нужно. Если asset отсутствует в Latest, ссылка вернёт 404. См. [порядок публикации](RELEASE.md).
+Кнопки на главной странице и странице трека ведут на `/MusicHub.apk`. Файл `web/_redirects` перенаправляет HTTP 302 на https://github.com/Trelamid/MusicHub/releases/latest/download/MusicHub.apk. Каждый публичный стабильный GitHub Release должен содержать проверенный подписанный asset с именем `MusicHub.apk` и быть отмечен Latest. Команда `make release` сразу создаёт файл `app/build/outputs/signed/MusicHub.apk`. При смене релиза сайт обновлять не нужно. Если asset отсутствует в Latest, ссылка вернёт 404. См. [порядок публикации](RELEASE.md).
 
 ### Обновление сайта
 

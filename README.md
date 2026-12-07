@@ -70,7 +70,7 @@
 
 ### Из готового APK
 
-Предыдущий релиз [v0.2.11](https://github.com/Trelamid/MusicHub/releases/tag/v0.2.11) опубликован. Постоянная ссылка для будущих стабильных релизов: [MusicHub.apk](https://github.com/Trelamid/MusicHub/releases/latest/download/MusicHub.apk). Требуется одноимённый APK в Latest Release. Версия 0.2.14 с резервным копированием и новой привязкой аккаунта пока доступна только в исходниках. Сведения о предоставленном для проверки APK v0.2.11: [описание релиза](docs/RELEASE_NOTES.md) и [SHA-256](docs/releases/v0.2.11.sha256).
+Предыдущий релиз [v0.2.11](https://github.com/Trelamid/MusicHub/releases/tag/v0.2.11) опубликован. Постоянная ссылка для будущих стабильных релизов: [MusicHub.apk](https://github.com/Trelamid/MusicHub/releases/latest/download/MusicHub.apk). Команда `make release` создаёт одноимённый подписанный APK для Latest Release. Версия 0.2.14 с резервным копированием и новой привязкой аккаунта пока доступна только в исходниках. Сведения о предоставленном для проверки APK v0.2.11: [описание релиза](docs/RELEASE_NOTES.md) и [SHA-256](docs/releases/v0.2.11.sha256).
 
 1. Передайте APK на Android-устройство (Android 8.0 или новее).
 2. Откройте файл и разрешите установку из используемого источника, если Android запросит это.
@@ -177,7 +177,7 @@ make install APK=app/build/outputs/apk/debug/app-debug.apk
 make release
 ```
 
-При наличии ключа `~/MusicHub-release.jks` (alias `musichub`) команда автоматически собирает и проверяет подписанный APK. Результат: `app/build/outputs/signed/MusicHub-v0.2.14.apk`. Если ключ ещё не создан, сначала выполните шаг создания ключа из инструкции. Для сборки из локального кэша используйте `make release OFFLINE=1`.
+При наличии ключа `~/MusicHub-release.jks` (alias `musichub`) команда автоматически собирает и проверяет подписанный APK. Результат: `app/build/outputs/signed/MusicHub.apk`. Если ключ ещё не создан, сначала выполните шаг создания ключа из инструкции. Для сборки из локального кэша используйте `make release OFFLINE=1`.
 
 **[Полная инструкция: ключ, сборка, подпись APK и публикация в RuStore →](docs/RELEASE.md)**
 

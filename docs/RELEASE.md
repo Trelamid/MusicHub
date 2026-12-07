@@ -4,7 +4,7 @@
 
 Инструкция для macOS/Linux. Команда `make release` использует существующий механизм подготовки JDK/SDK/Gradle, запускает тесты и Android Lint, собирает release APK, выравнивает, подписывает и проверяет его официальными SDK Build Tools. Пароли вводятся интерактивно; ключ не создаётся и не заменяется автоматически.
 
-Если ключ уже создан по инструкции ниже, достаточно `git pull --ff-only && make release`. Готовый файл текущей версии исходников: `app/build/outputs/signed/MusicHub-v0.2.14.apk`.
+Если ключ уже создан по инструкции ниже, достаточно `git pull --ff-only && make release`. Готовый файл всегда имеет одинаковое имя: `app/build/outputs/signed/MusicHub.apk`.
 
 ## 1. Подготовка окружения
 
@@ -86,28 +86,34 @@ ALIAS="musichub"
 VERSION=$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)
 OUT="app/build/outputs/signed"
 UNSIGNED="app/build/outputs/apk/release/app-release-unsigned.apk"
-ALIGNED="$OUT/app-release-aligned.apk"
-APK="$OUT/MusicHub-v$VERSION.apk"
+APK="$OUT/MusicHub.apk"
 
-mkdir -p "$OUT"
-"$BT/zipalign" -P 16 -f 4 "$UNSIGNED" "$ALIGNED" &&
-"$BT/apksigner" sign \
-  --ks "$KEYSTORE" \
-  --ks-key-alias "$ALIAS" \
-  --out "$APK" "$ALIGNED" &&
-"$BT/apksigner" verify --verbose --print-certs "$APK" &&
-"$BT/zipalign" -c -P 16 -v 4 "$APK" &&
-printf 'Release APK: %s\n' "$APK"
+(
+  set -e
+  mkdir -p "$OUT"
+  WORK=$(mktemp -d "$OUT/.sign.XXXXXX")
+  trap 'rm -rf -- "$WORK"' EXIT
+  "$BT/zipalign" -P 16 -f 4 "$UNSIGNED" "$WORK/aligned.apk"
+  "$BT/apksigner" sign \
+    --ks "$KEYSTORE" \
+    --ks-key-alias "$ALIAS" \
+    --out "$WORK/signed.apk" "$WORK/aligned.apk"
+  test -s "$WORK/signed.apk"
+  "$BT/apksigner" verify --verbose --print-certs "$WORK/signed.apk"
+  "$BT/zipalign" -c -P 16 -v 4 "$WORK/signed.apk"
+  mv -f "$WORK/signed.apk" "$APK"
+  printf 'Release APK: %s\n' "$APK"
+)
 ```
 
-Пароль вводится по запросу. Результат: `app/build/outputs/signed/MusicHub-v0.2.14.apk` для текущей версии исходников. Промежуточные сборки находятся в игнорируемой Git папке `build`. Не изменяйте APK после подписания.
+Пароль вводится по запросу. Результат: `app/build/outputs/signed/MusicHub.apk` для текущей версии исходников. Промежуточные сборки находятся в игнорируемой Git папке `build`. Не изменяйте APK после подписания.
 
 На macOS откройте папку: `open app/build/outputs/signed`.
 
 ## 5. Проверка на устройстве
 
 ```bash
-make install APK=app/build/outputs/signed/MusicHub-v0.2.14.apk
+make install APK=app/build/outputs/signed/MusicHub.apk
 ```
 
 Если ранее установлена debug-сборка, подписанная другим ключом, Android не разрешит обновить её этим APK. Используйте отдельное тестовое устройство либо заранее учтите потерю локальных файлов и настроек при удалении прежней сборки. Не удаляйте приложение автоматически.
@@ -118,12 +124,12 @@ make install APK=app/build/outputs/signed/MusicHub-v0.2.14.apk
 
 После проверки подписанного APK создайте черновик в [GitHub Releases](https://github.com/Trelamid/MusicHub/releases/new). Укажите тег фактической версии, точный commit, из которого собран APK, название и актуальные release notes. Перед публикацией v0.2.14 проверьте Android-сборку, OAuth, резервное копирование и обмен треками. Используйте прежний релизный сертификат.
 
-**Обязательное имя прикреплённого файла каждого публичного стабильного релиза: `MusicHub.apk`.** Содержимое и подпись APK при переименовании не меняются. Локальное имя с версией сохраняется; создайте отдельную копию для публикации.
+**Обязательное имя прикреплённого файла каждого публичного стабильного релиза: `MusicHub.apk`.** Команда `make release` сразу создаёт `app/build/outputs/signed/MusicHub.apk`; переименование и отдельная копия не нужны. Номер версии остаётся внутри APK и в теге GitHub. Следующая успешная сборка заменяет предыдущий файл, неуспешная оставляет его без изменений.
 
 ```bash
 VERSION=$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)
 OUT=app/build/outputs/signed
-cp "$OUT/MusicHub-v$VERSION.apk" "$OUT/MusicHub.apk"
+test -s "$OUT/MusicHub.apk"
 ```
 
 Прикрепите `MusicHub.apk` к черновику, проверьте его и только затем опубликуйте релиз как Latest. Не создавайте второй релиз с тем же тегом. Альтернативно, при установленном и авторизованном GitHub CLI и чистой рабочей копии с точным commit сборки:
@@ -148,7 +154,7 @@ gh release create "v$VERSION" "$OUT/MusicHub.apk" \
 ## 7. RuStore
 
 1. Откройте [RuStore Консоль](https://console.rustore.ru/), создайте или выберите приложение.
-2. Загрузите подписанный `MusicHub-v…apk`, дождитесь проверки файла.
+2. Загрузите подписанный `MusicHub.apk`, дождитесь проверки файла.
 3. Заполните название, описание, иконку, актуальные скриншоты приложения, информацию о данных и разрешениях, контакты и изменения версии.
 4. Проверьте соответствие требованиям магазина и отправьте версию на модерацию.
 

@@ -12,3 +12,12 @@ a[hidden] { display: none; }
 .quiet { color: #b9cdc3; }
 a:focus-visible { outline: 3px solid white; outline-offset: 3px; }
 .note { font-size: .85rem; margin-top: 20px; }
+
+.legal { width: min(100%, 800px); }
+.legal h2 { font-size: 1.15rem; line-height: 1.35; margin: 28px 0 8px; }
+.legal p { overflow-wrap: anywhere; }
+.legal a { display: inline; padding: 0; margin: 0; text-align: left; text-decoration: underline; color: #75e6b5; border-radius: 2px; }
+.legal a.brand { text-decoration: none; }
+.legal code { overflow-wrap: anywhere; }
+.legal-nav { display: flex; flex-wrap: wrap; gap: 8px 18px; border-top: 1px solid #385248; padding-top: 16px; margin-top: 24px; }
+.legal-nav a { display: inline; padding: 0; margin: 0; text-align: left; font-size: .85rem; font-weight: 400; color: #b9cdc3; text-decoration: underline; }

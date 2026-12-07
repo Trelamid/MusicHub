@@ -238,6 +238,8 @@ adb shell dumpsys batterystats --charged com.musichub
 
 ## Распространение
 
+[Политика конфиденциальности](https://musichub-app.pages.dev/privacy/) · [Условия использования](https://musichub-app.pages.dev/terms/) (после развёртывания обновлённого сайта).
+
 Используйте только контент, который разрешено воспроизводить и сохранять. Перед распространением проверьте применимые условия YouTube, авторские права, требования магазина и обязательства по лицензии [NewPipeExtractor (GPL-3.0)](https://github.com/TeamNewPipe/NewPipeExtractor). Доступность приложения в RuStore и прохождение модерации не заявляются.
 
 <div align="center">

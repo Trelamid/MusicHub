@@ -32,3 +32,14 @@ keytool -list -v -keystore "$HOME/MusicHub-release.jks" -alias musichub
 Кнопка «Привязать аккаунт Google» не создаёт OAuth-клиент автоматически. Один раз настройте проект в [Google Cloud](https://console.cloud.google.com/), включите [YouTube Data API v3](https://console.cloud.google.com/apis/library/youtube.googleapis.com), создайте Android OAuth client на странице [Clients](https://console.cloud.google.com/auth/clients), укажите `com.musichub` и SHA-1 сертификата **установленного APK** (не SHA-256 из assetlinks.json). Для Testing добавьте аккаунт в [Audience → Test users](https://console.cloud.google.com/auth/audience). После настройки повторите вход; для одной лишь серверной настройки пересборка APK не требуется.
 
 Экспорт диагностики фиксирует этапы `youtube.account.*`, числовые коды Google, состояние Play Services, HTTP-статусы и только разрешённые машинные причины API. Код 10 указывает на конфигурацию приложения; HTTP 403 с SERVICE_DISABLED/accessNotConfigured — на проблему доступности API для проекта; HTTP 401 — на отказ авторизации. Не передавайте пароли, access token, cookies или закрытый ключ. Отдельные ошибки доступны в интерфейсе. Отсутствие событий в старом логе не подтверждает конкретную причину.
+
+## Branding и публикация OAuth
+
+После развёртывания обновлённого каталога `web/` на Cloudflare Pages укажите в Google Auth Platform → Branding:
+
+- Application home page: https://musichub-app.pages.dev/
+- Application privacy policy link: https://musichub-app.pages.dev/privacy/
+- Application terms of service link: https://musichub-app.pages.dev/terms/
+- Authorized domains: musichub-app.pages.dev, если Google принимает этот домен; при требовании подтверждения владения используйте Google Search Console. Если сервисный домен не принимается или не может быть подтверждён, потребуется собственный домен.
+
+Контакт в документах взят из указанной владельцем конфигурации Branding: buildarforai@gmail.com. Владелец должен проверить текст и контакт перед публикацией. Страницы описывают текущее поведение, а не утверждают прохождение проверки. Для публичной верификации отдельно необходимы проверка соответствия YouTube API Services Developer Policies (включая использование аудио, фоновое воспроизведение и скачивание), проверка согласия с политикой и её доступности непосредственно в приложении, удаления и обновления данных API при отзыве разрешений и сроков хранения. Текущая публикация страниц не закрывает эти требования и не гарантирует одобрение.

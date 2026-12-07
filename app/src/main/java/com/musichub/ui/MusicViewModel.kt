@@ -36,6 +36,8 @@ sealed interface SearchState {
     data class Results(val page: SearchPage, val loading: Boolean = false) : SearchState
 }
 
+data class LibraryBackupProgress(val importing: Boolean, val completed: Int = 0, val total: Int = 0, val restored: Int = 0)
+
 data class SharedTrackOpen(val id: String, val requestId: Long, val track: Track? = null)
 
 class MusicViewModel(application: Application) : AndroidViewModel(application) {
@@ -50,6 +52,8 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     val settings = app.settings.values
     private val _message = MutableStateFlow<String?>(null)
     val message = _message.asStateFlow()
+    private val _backupProgress = MutableStateFlow<LibraryBackupProgress?>(null)
+    val backupProgress = _backupProgress.asStateFlow()
     internal var initialShareIntentHandled = false
     private var sharedTrackJob: Job? = null
     private var sharedTrackSequence = 0L
@@ -202,6 +206,43 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         val normalized = searchPageSize(size)
         app.settings.setSearchPageSize(normalized)
         if (searchSession != null) loadPage(0, normalized, retain = false)
+    }
+
+    fun exportLibrary(uri: Uri) = backup(uri, importing = false)
+
+    fun importLibrary(uri: Uri) = backup(uri, importing = true)
+
+    private fun backup(uri: Uri, importing: Boolean) {
+        if (_backupProgress.value != null) return
+        _backupProgress.value = LibraryBackupProgress(importing)
+        viewModelScope.launch {
+            val progress: (Int, Int, Int) -> Unit = { completed, total, restored ->
+                _backupProgress.value = LibraryBackupProgress(importing, completed, total, restored)
+            }
+            try {
+                val restored = withContext(Dispatchers.IO) {
+                    require(uri.scheme == "content")
+                    if (importing) {
+                        val input = app.contentResolver.openInputStream(uri) ?: error("Cannot open backup")
+                        input.use { app.library.importBackup(it, progress) }
+                    } else {
+                        val output = app.contentResolver.openOutputStream(uri, "wt") ?: error("Cannot create backup")
+                        output.use { app.library.exportBackup(it, progress) }
+                        _backupProgress.value?.completed ?: 0
+                    }
+                }
+                _message.value = if (importing) "Восстановлено треков: " + restored +
+                    ". Уже сохранённые пропущены." else "Медиатека экспортирована: " + restored
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                val restored = _backupProgress.value?.restored ?: 0
+                _message.value = if (importing) "Не удалось завершить импорт. Восстановлено: " + restored
+                    else "Ошибка экспорта. Не используйте неполный архив."
+            } finally {
+                _backupProgress.value = null
+            }
+        }
     }
 
     fun exportLogs(uri: Uri) = settingAction {

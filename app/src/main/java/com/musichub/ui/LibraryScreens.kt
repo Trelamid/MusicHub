@@ -41,6 +41,7 @@ fun SearchScreen(query: String, onQuery: (String) -> Unit, onSearch: () -> Unit,
                  animatePlayback: Boolean, enabled: Boolean, order: TrackSort,
                  onSort: (TrackSort) -> Unit, onPage: (Int) -> Unit,
                  recommendations: HomeRecommendationsUi, onRefreshRecommendations: () -> Unit,
+                 onLinkAccount: () -> Unit,
                  onPlay: (List<Track>, Int) -> Unit) {
     val focus = LocalFocusManager.current
     val submit = { focus.clearFocus(); onSearch() }
@@ -58,9 +59,24 @@ fun SearchScreen(query: String, onQuery: (String) -> Unit, onSearch: () -> Unit,
             HubIcon(R.drawable.ic_search, "Найти")
         }
     }
-    if (query.isBlank() && recommendations.linked) {
-        HomeRecommendationList(recommendations, saved, currentId, animatePlayback, enabled,
-            onRefreshRecommendations, onPlay)
+    if (query.isBlank()) {
+        if (recommendations.linked) {
+            HomeRecommendationList(recommendations, saved, currentId, animatePlayback, enabled,
+                onRefreshRecommendations, onPlay)
+        } else {
+            Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    HubIcon(R.drawable.ic_search, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
+                    Text("Найдите музыку или привяжите аккаунт", style = MaterialTheme.typography.titleMedium,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    Text("Введите название трека или исполнителя.", style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    Button(onClick = onLinkAccount, enabled = !recommendations.busy) { Text("Привязать аккаунт") }
+                }
+            }
+        }
         return
     }
     when (state) {

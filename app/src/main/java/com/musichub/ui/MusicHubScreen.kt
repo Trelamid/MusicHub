@@ -140,7 +140,7 @@ fun MusicHubScreen(controller: MediaController?, connectionFailed: Boolean, mode
                         { model.retrySearch(query, settings.searchPageSize) },
                         search, savedById, playback.track?.id, animatePlayback, controller != null,
                         settings.searchSort, model::setSearchSort, model::changePage,
-                        recommendations, model.recommendations::refresh) { queue, index ->
+                        recommendations, model.recommendations::refresh, { settingsOpen = true }) { queue, index ->
                         model.cancelSharedTrack()
                         controller?.playQueue(queue, index)
                     }

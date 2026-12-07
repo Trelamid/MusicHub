@@ -1,5 +1,10 @@
 # MusicHub — история изменений
 
+## Next version (in development)
+
+- Library export/import via Android document picker. Streamed ZIP, bounded entries, duplicate-safe merge, saved dates and covers, progress, partial-import reporting. No account data or logs.
+- Empty search now offers an account connection action.
+
 ## Version 0.2.13
 
 - Player share button and bottom sheet: Telegram, WhatsApp, copy link and Android Sharesheet. Shares only public track identifiers and metadata, never a signed media URL or session.

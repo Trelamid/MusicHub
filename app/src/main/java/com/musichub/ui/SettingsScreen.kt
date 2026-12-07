@@ -15,6 +15,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.musichub.R
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.musichub.core.SEARCH_PAGE_SIZES
 import com.musichub.data.AppSettings
 import com.musichub.data.AppTheme
@@ -25,6 +26,13 @@ import java.time.format.DateTimeFormatter
 fun SettingsScreen(settings: AppSettings, model: MusicViewModel) {
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         uri?.let(model::exportLogs)
+    }
+    val backup by model.backupProgress.collectAsStateWithLifecycle()
+    val exportLibrary = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        uri?.let(model::exportLibrary)
+    }
+    val importLibrary = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let(model::importLibrary)
     }
     var confirmClear by remember { mutableStateOf(false) }
     val requestPermission = rememberNotificationPermission()
@@ -72,6 +80,25 @@ fun SettingsScreen(settings: AppSettings, model: MusicViewModel) {
                     model.setAutoSave(it)
                 })
             }
+        }
+        SettingsGroup("Резервная копия медиатеки") {
+            Text("Сохраните ZIP-архив вне приложения, чтобы восстановить музыку после переустановки или перенести её на другой телефон.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            backup?.let { status ->
+                Text((if (status.importing) "Импорт" else "Экспорт") + ": " + status.completed + " / " + status.total,
+                    style = MaterialTheme.typography.bodySmall)
+                if (status.total > 0) LinearProgressIndicator(
+                    progress = { status.completed.toFloat() / status.total }, modifier = Modifier.fillMaxWidth())
+                else LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+            Button(onClick = {
+                val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
+                exportLibrary.launch("MusicHub-library-" + stamp + ".zip")
+            }, enabled = backup == null, modifier = Modifier.fillMaxWidth()) { Text("Экспортировать медиатеку") }
+            OutlinedButton(onClick = { importLibrary.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
+                enabled = backup == null, modifier = Modifier.fillMaxWidth()) { Text("Восстановить медиатеку") }
+            Text("Восстановление добавляет отсутствующие треки. Существующие файлы не перезаписываются. Данные аккаунта и логи не входят в архив.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         SettingsGroup("Диагностика") {
             Text("Логи помогают определить причину ошибок воспроизведения и скачивания. Хранятся на устройстве, до 5 МБ.",

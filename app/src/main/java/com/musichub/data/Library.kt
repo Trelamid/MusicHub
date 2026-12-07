@@ -9,15 +9,23 @@ import androidx.room.Query
 import androidx.room.RoomDatabase
 import androidx.room.Upsert
 import com.musichub.core.Track
+import com.musichub.core.BackupTrack
+import com.musichub.core.BACKUP_MAX_COVER
+import com.musichub.core.LibraryBackupReader
+import com.musichub.core.LibraryBackupWriter
 import com.musichub.core.isTrackId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+import kotlin.coroutines.coroutineContext
 
 @Entity(tableName = "saved_tracks")
 data class SavedTrack(
@@ -126,6 +134,88 @@ class Library(private val directory: File, private val dao: SavedDao) {
             if (target.exists() && !target.delete()) throw IOException("Cannot delete audio")
             dao.remove(id)
             coverFile(id).delete()
+        }
+    }
+
+    /** Hold the mutation lock to snapshot audio, covers and Room metadata consistently. */
+    suspend fun exportBackup(output: OutputStream, progress: (Int, Int, Int) -> Unit) = withContext(Dispatchers.IO) {
+        val context = coroutineContext
+        mutations.withLock {
+            val rows = dao.all().sortedBy { it.id }
+            progress(0, rows.size, 0)
+            LibraryBackupWriter(output, rows.size).use { writer ->
+                rows.forEachIndexed { index, row ->
+                    context.ensureActive()
+                    val audio = file(row.id)
+                    if (!audio.isFile || audio.length() != row.sizeBytes) throw IOException("Missing saved audio")
+                    val cover = coverFile(row.id).takeIf { it.isFile && it.length() in 1..BACKUP_MAX_COVER.toLong() }
+                    val record = BackupTrack(row.track(), row.savedAt, row.sizeBytes, cover?.length()?.toInt() ?: 0)
+                    audio.inputStream().use { source ->
+                        if (cover != null) cover.inputStream().use { image ->
+                            writer.write(record, source, image) { context.ensureActive() }
+                        } else writer.write(record, source, null) { context.ensureActive() }
+                    }
+                    progress(index + 1, rows.size, index + 1)
+                }
+                writer.finish()
+            }
+        }
+    }
+
+    /** Merge without overwriting existing valid tracks. Each completed track is committed separately. */
+    suspend fun importBackup(input: InputStream, progress: (Int, Int, Int) -> Unit): Int = withContext(Dispatchers.IO) {
+        val context = coroutineContext
+        mutations.withLock {
+            var processed = 0
+            var restored = 0
+            LibraryBackupReader(input).use { reader ->
+                progress(0, reader.count, 0)
+                while (true) {
+                    context.ensureActive()
+                    val record = reader.next() ?: break
+                    val track = record.track
+                    if (localFile(track.id) != null) {
+                        reader.readPayload(record, null, null) { context.ensureActive() }
+                    } else {
+                        val audio = temporaryFile(track.id)
+                        var cover: File? = null
+                        try {
+                            if (record.coverBytes > 0) cover = temporaryFile(track.id)
+                            val image = cover
+                            audio.outputStream().use { target ->
+                                if (image != null) image.outputStream().use { imageTarget ->
+                                    reader.readPayload(record, target, imageTarget) { context.ensureActive() }
+                                } else reader.readPayload(record, target, null) { context.ensureActive() }
+                            }
+                            context.ensureActive()
+                            withContext(NonCancellable) {
+                                val target = file(track.id)
+                                val targetCover = coverFile(track.id)
+                                if (!audio.renameTo(target)) throw IOException("Cannot restore audio")
+                                var coverPublished = false
+                                try {
+                                    if (image != null) {
+                                        if (!image.renameTo(targetCover)) throw IOException("Cannot restore cover")
+                                        coverPublished = true
+                                    }
+                                    dao.put(SavedTrack(track.id, track.title, track.channel, track.durationMs,
+                                        record.audioBytes, record.savedAt))
+                                } catch (error: Exception) {
+                                    target.delete()
+                                    if (coverPublished) targetCover.delete()
+                                    throw error
+                                }
+                                restored++
+                            }
+                        } finally {
+                            audio.delete()
+                            cover?.delete()
+                        }
+                    }
+                    progress(++processed, reader.count, restored)
+                }
+            }
+            restored
         }
     }
 

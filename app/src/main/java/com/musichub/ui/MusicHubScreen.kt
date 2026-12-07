@@ -33,6 +33,7 @@ fun MusicHubScreen(controller: MediaController?, connectionFailed: Boolean, mode
     val saved = savedRows.orEmpty()
     val search by model.search.collectAsStateWithLifecycle()
     val recommendations by model.recommendations.state.collectAsStateWithLifecycle()
+    val linkAccount = rememberYouTubeAccountLink(model.recommendations)
     val settings by model.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
     val message by model.message.collectAsStateWithLifecycle()
     val sharedTrack by model.sharedTrack.collectAsStateWithLifecycle()
@@ -134,13 +135,13 @@ fun MusicHubScreen(controller: MediaController?, connectionFailed: Boolean, mode
                 }
                 if (connectionFailed) Text("Ошибка подключения к плееру", Modifier.padding(16.dp),
                     color = MaterialTheme.colorScheme.error)
-                if (settingsOpen) SettingsScreen(settings, model)
+                if (settingsOpen) SettingsScreen(settings, model, linkAccount)
                 else when (tab) {
                     Tab.SEARCH -> SearchScreen(query, { query = it }, { model.search(query, settings.searchPageSize) },
                         { model.retrySearch(query, settings.searchPageSize) },
                         search, savedById, playback.track?.id, animatePlayback, controller != null,
                         settings.searchSort, model::setSearchSort, model::changePage,
-                        recommendations, model.recommendations::refresh, { settingsOpen = true }) { queue, index ->
+                        recommendations, model.recommendations::refresh, linkAccount) { queue, index ->
                         model.cancelSharedTrack()
                         controller?.playQueue(queue, index)
                     }

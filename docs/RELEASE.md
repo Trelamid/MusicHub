@@ -4,7 +4,7 @@
 
 Инструкция для macOS/Linux. Команда `make release` использует существующий механизм подготовки JDK/SDK/Gradle, запускает тесты и Android Lint, собирает release APK, выравнивает, подписывает и проверяет его официальными SDK Build Tools. Пароли вводятся интерактивно; ключ не создаётся и не заменяется автоматически.
 
-Если ключ уже создан по инструкции ниже, достаточно `git pull --ff-only && make release`. Готовый файл текущей версии исходников: `app/build/outputs/signed/MusicHub-v0.2.13.apk`.
+Если ключ уже создан по инструкции ниже, достаточно `git pull --ff-only && make release`. Готовый файл текущей версии исходников: `app/build/outputs/signed/MusicHub-v0.2.14.apk`.
 
 ## 1. Подготовка окружения
 
@@ -100,14 +100,14 @@ mkdir -p "$OUT"
 printf 'Release APK: %s\n' "$APK"
 ```
 
-Пароль вводится по запросу. Результат: `app/build/outputs/signed/MusicHub-v0.2.13.apk` для текущей версии исходников. Промежуточные сборки находятся в игнорируемой Git папке `build`. Не изменяйте APK после подписания.
+Пароль вводится по запросу. Результат: `app/build/outputs/signed/MusicHub-v0.2.14.apk` для текущей версии исходников. Промежуточные сборки находятся в игнорируемой Git папке `build`. Не изменяйте APK после подписания.
 
 На macOS откройте папку: `open app/build/outputs/signed`.
 
 ## 5. Проверка на устройстве
 
 ```bash
-make install APK=app/build/outputs/signed/MusicHub-v0.2.13.apk
+make install APK=app/build/outputs/signed/MusicHub-v0.2.14.apk
 ```
 
 Если ранее установлена debug-сборка, подписанная другим ключом, Android не разрешит обновить её этим APK. Используйте отдельное тестовое устройство либо заранее учтите потерю локальных файлов и настроек при удалении прежней сборки. Не удаляйте приложение автоматически.
@@ -116,7 +116,7 @@ make install APK=app/build/outputs/signed/MusicHub-v0.2.13.apk
 
 ## 6. GitHub Release
 
-Пример ниже относится к ранее предоставленному APK v0.2.11. Для новых версий используйте фактические versionName/versionCode, соответствующий APK и актуальные release notes. Перед публикацией v0.2.13 проверьте Android-сборку, экспериментальные рекомендации и обмен треками. Production-хост `musichub.6969inot69.workers.dev` задан по умолчанию; используйте прежний сертификат подписи для App Links. См. [проверку Cloudflare и App Links](SHARING.md).
+Пример ниже относится к ранее предоставленному APK v0.2.11. Для новых версий используйте фактические versionName/versionCode, соответствующий APK и актуальные release notes. Перед публикацией v0.2.14 проверьте Android-сборку, OAuth, резервное копирование и обмен треками. Production-хост `musichub.6969inot69.workers.dev` задан по умолчанию; используйте прежний сертификат подписи для App Links. См. [проверку Cloudflare и App Links](SHARING.md).
 
 Предоставленный разработчиком APK с именем `MusicHub-v0.2.10.apk` фактически имеет versionName 0.2.11 и versionCode 16. Для публикации переименуйте его в `MusicHub-v0.2.11.apk` без изменения содержимого и сверьте [SHA-256](releases/v0.2.11.sha256).
 

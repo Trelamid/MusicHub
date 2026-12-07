@@ -62,7 +62,7 @@ fun SearchScreen(query: String, onQuery: (String) -> Unit, onSearch: () -> Unit,
     if (query.isBlank()) {
         if (recommendations.linked) {
             HomeRecommendationList(recommendations, saved, currentId, animatePlayback, enabled,
-                onRefreshRecommendations, onPlay)
+                onRefreshRecommendations, onLinkAccount, onPlay)
         } else {
             Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally,
@@ -73,6 +73,18 @@ fun SearchScreen(query: String, onQuery: (String) -> Unit, onSearch: () -> Unit,
                     Text("Введите название трека или исполнителя.", style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    Text("После подключения будут доступны понравившиеся видео YouTube.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    recommendations.accountFailure?.let {
+                        Text(homeFailureMessage(it), color = MaterialTheme.colorScheme.error,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    }
+                    recommendations.accountNotice?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    }
+                    if (recommendations.busy) CircularProgressIndicator()
                     Button(onClick = onLinkAccount, enabled = !recommendations.busy) { Text("Привязать аккаунт") }
                 }
             }
@@ -107,10 +119,10 @@ fun SearchScreen(query: String, onQuery: (String) -> Unit, onSearch: () -> Unit,
 @Composable
 private fun HomeRecommendationList(state: HomeRecommendationsUi, saved: Map<String, SavedTrack>,
                                    currentId: String?, animatePlayback: Boolean, enabled: Boolean,
-                                   onRefresh: () -> Unit, onPlay: (List<Track>, Int) -> Unit) {
+                                   onRefresh: () -> Unit, onLinkAccount: () -> Unit, onPlay: (List<Track>, Int) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp),
         horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Text("Рекомендации YouTube", Modifier.weight(1f),
+        Text("Понравившиеся видео YouTube", Modifier.weight(1f),
             style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         TextButton(onClick = onRefresh, enabled = !state.busy) { Text("Обновить") }
     }
@@ -118,9 +130,19 @@ private fun HomeRecommendationList(state: HomeRecommendationsUi, saved: Map<Stri
         state.busy && state.tracks.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator()
         }
-        state.failure != null -> EmptyState("Рекомендации недоступны", homeFailureMessage(state.failure),
-            R.drawable.ic_search, onRefresh)
-        state.tracks.isEmpty() -> EmptyState("Нет рекомендаций", "YouTube пока не предоставил подходящих видео.",
+        state.failure != null || state.accountFailure != null -> {
+            val failure = state.failure ?: state.accountFailure!!
+            if (failure == com.musichub.core.HomeFailure.SESSION_REJECTED) {
+                Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(homeFailureMessage(failure), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        Button(onClick = onLinkAccount, enabled = !state.busy) { Text("Переподключить аккаунт") }
+                    }
+                }
+            } else EmptyState("Видео недоступны", homeFailureMessage(failure), R.drawable.ic_search, onRefresh)
+        }
+        state.tracks.isEmpty() -> EmptyState("Нет понравившихся видео", "YouTube не вернул подходящих публичных видео.",
             R.drawable.ic_search, onRefresh)
         else -> {
             if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())

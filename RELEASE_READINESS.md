@@ -1,5 +1,13 @@
 # Release readiness — 0.2.13
 
+## v0.2.14 checks (pending Android acceptance)
+
+- Two previous release lint errors fixed in master (LocalActivity and explicit exported flag in App Links overlay); user confirmed release compilation before this iteration.
+- Streaming library ZIP export/import implemented with exact-length and CRC checks, bounds and duplicate-safe merge. JVM test source added. Android document picker, Room integration and actual restore require on-device checks.
+- Google system account picker + AuthorizationClient read-only scope replaces cookie import; metadata requests isolated to youtube.googleapis.com. Legacy local session retired. Official API returns liked videos, not the personal home recommendation feed. Owner must configure Google Cloud Android OAuth client and enable YouTube Data API v3. No actual OAuth exchange or Android build verified here.
+- No changes to playback/download engines, signing key, database schema or App Links host. Android SDK/Gradle and device unavailable in this environment. No claim of release readiness until make release and on-device acceptance.
+
+
 Status: TRACK SHARING / LOCAL LINK AND LANDING TESTS PASS / ANDROID BUILD, DEVICE AND DOMAIN ACCEPTANCE PENDING.
 
 - Standalone Kotlin execution: 7/7 TrackLinks tests passed with the existing isTrackId implementation reproduced exactly (JUnit annotations removed only in standalone harness). Tests cover custom/HTTPS links, normal YouTube shares, malicious hosts, malformed IDs, duplicate parameters, oversized inputs and host validation.

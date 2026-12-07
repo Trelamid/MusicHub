@@ -1,9 +1,10 @@
 # MusicHub — история изменений
 
-## Next version (in development)
+## Version 0.2.14
 
 - Library export/import via Android document picker. Streamed ZIP, bounded entries, duplicate-safe merge, saved dates and covers, progress, partial-import reporting. No account data or logs.
-- Empty search now offers an account connection action.
+- Empty search now offers direct Google account connection.
+- Replaced manual cookie import with Google Play Services AuthorizationClient, read-only YouTube Data API for up to 50 public liked videos, explicit unlink/revoke and local legacy-session cleanup. The actual personal home feed is not available via the official API. OAuth client setup and Android acceptance are pending.
 
 ## Version 0.2.13
 

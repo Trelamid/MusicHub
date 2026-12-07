@@ -23,7 +23,7 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
 @Composable
-fun SettingsScreen(settings: AppSettings, model: MusicViewModel) {
+fun SettingsScreen(settings: AppSettings, model: MusicViewModel, onLinkAccount: () -> Unit) {
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         uri?.let(model::exportLogs)
     }
@@ -39,7 +39,7 @@ fun SettingsScreen(settings: AppSettings, model: MusicViewModel) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp)) {
         SettingsGroup("Аккаунт YouTube") {
-            YouTubeAccountSettings(model.recommendations)
+            YouTubeAccountSettings(model.recommendations, onLinkAccount)
         }
         SettingsGroup("Оформление") {
             AppTheme.entries.forEach { theme ->

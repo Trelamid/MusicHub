@@ -1,6 +1,7 @@
 package com.musichub
 
 import android.content.ComponentName
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -9,17 +10,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
-import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import com.musichub.player.PlaybackService
 import com.musichub.ui.MusicHubScreen
+import com.musichub.ui.MusicViewModel
+import com.musichub.sharing.TrackSharing
 
 class MainActivity : ComponentActivity() {
     private lateinit var future: ListenableFuture<MediaController>
     private var controller by mutableStateOf<MediaController?>(null)
     private var connectionFailed by mutableStateOf(false)
+    private val model by lazy { ViewModelProvider(this)[MusicViewModel::class.java] }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -33,9 +37,31 @@ class MainActivity : ComponentActivity() {
                 connectionFailed = true
             }
         }, ContextCompat.getMainExecutor(this))
-        setContent {
-            MusicHubScreen(controller, connectionFailed, viewModel())
+        if (!model.initialShareIntentHandled) {
+            model.initialShareIntentHandled = true
+            if (savedInstanceState == null) receiveTrack(intent)
+            else savedInstanceState.getString("pendingTrack")?.let(model::openSharedTrack)
         }
+        setContent {
+            MusicHubScreen(controller, connectionFailed, model)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        receiveTrack(intent)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        model.sharedTrack.value?.id?.let { outState.putString("pendingTrack", it) }
+        super.onSaveInstanceState(outState)
+    }
+
+    private fun receiveTrack(intent: Intent) {
+        if (intent.action != Intent.ACTION_VIEW && intent.action != Intent.ACTION_SEND) return
+        val id = TrackSharing.receive(intent)
+        if (id != null) model.openSharedTrack(id) else model.invalidSharedLink()
     }
 
     override fun onDestroy() {

@@ -1,4 +1,13 @@
-# Release readiness — 0.2.12
+# Release readiness — 0.2.13
+
+Status: TRACK SHARING / LOCAL LINK AND LANDING TESTS PASS / ANDROID BUILD, DEVICE AND DOMAIN ACCEPTANCE PENDING.
+
+- Standalone Kotlin execution: 7/7 TrackLinks tests passed with the existing isTrackId implementation reproduced exactly (JUnit annotations removed only in standalone harness). Tests cover custom/HTTPS links, normal YouTube shares, malicious hosts, malformed IDs, duplicate parameters, oversized inputs and host validation.
+- Node.js: 9/9 landing/association scenarios passed; four vector resource XML documents parsed successfully. The public SHA-256 certificate fingerprint in the static assetlinks.json was verified using keytool against the developer-provided v0.2.11 APK (file SHA-256 5d2a68d09b638ab21132db2a5a64381667cb25a5007852afac51e3fc5b4f1e6b).
+- No Gradle/Android SDK or connected device in the execution environment. Android build, instrumentation, messaging apps, domain verification and real metadata lookup not run. No signed v0.2.13 APK produced. No website deployed; no owned HTTPS host supplied. The actual GitHub v0.2.11 release is published, with an asset named MusicHub-v0.2.10.apk; remote APK bytes were not reverified.
+- Acceptance and deployment instructions: [docs/SHARING.md](docs/SHARING.md). Previous v0.2.12 account acceptance remains pending. Historical checks below are not new regression results.
+
+## Historical baseline — 0.2.12
 
 Status: EXPERIMENTAL YOUTUBE HOME RECOMMENDATIONS / CORE TESTS PASS / ANDROID BUILD AND LIVE ACCOUNT ACCEPTANCE PENDING.
 

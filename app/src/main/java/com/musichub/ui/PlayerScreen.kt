@@ -54,16 +54,21 @@ fun PlayerScreen(state: PlaybackUi, controller: MediaController?, saved: Map<Str
         return
     }
     val savedTrack = saved[track.id]
+    var shareOpen by remember(track.id) { mutableStateOf(false) }
+    if (shareOpen) ShareTrackSheet(track, savedTrack != null) { shareOpen = false }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 440.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Artwork(track, savedTrack != null, Modifier.fillMaxWidth().aspectRatio(4f / 3f))
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(track.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold,
-                    maxLines = 3, overflow = TextOverflow.Ellipsis)
-                Text(track.channel, style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2,
-                    overflow = TextOverflow.Ellipsis)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(track.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold,
+                        maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    Text(track.channel, style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2,
+                        overflow = TextOverflow.Ellipsis)
+                }
+                IconButton(onClick = { shareOpen = true }) { HubIcon(R.drawable.ic_share, "Поделиться треком") }
             }
             SeekControls(state, controller)
             PlaybackControls(state, controller)

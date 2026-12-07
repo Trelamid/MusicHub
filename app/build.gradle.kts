@@ -1,9 +1,22 @@
+import java.util.Locale
+
 plugins {
     id("com.android.application")
     kotlin("android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
 }
+val linkHost = providers.gradleProperty("musichubLinkHost")
+    .orElse(providers.environmentVariable("MUSICHUB_LINK_HOST")).orElse("")
+    .get().trim().lowercase(Locale.ROOT)
+val linkHostPattern = Regex("""(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?""")
+require(linkHost.isEmpty() || (linkHost.matches(linkHostPattern) &&
+    linkHost !in setOf("youtube.com", "youtu.be", "google.com", "googlevideo.com") &&
+    listOf(".youtube.com", ".google.com", ".googlevideo.com", ".invalid", ".test", ".example", ".localhost")
+        .none { linkHost.endsWith(it) })) {
+    "MUSICHUB_LINK_HOST must be an owned DNS hostname without scheme, port or path"
+}
+
 android {
     namespace = "com.musichub"
     compileSdk {
@@ -13,8 +26,10 @@ android {
         applicationId = "com.musichub"
         minSdk = 26
         targetSdk = 36
-        versionCode = 17
-        versionName = "0.2.12"
+        versionCode = 18
+        versionName = "0.2.13"
+        buildConfigField("String", "MUSICHUB_LINK_HOST", "\"$linkHost\"")
+        if (linkHost.isNotEmpty()) manifestPlaceholders["musicHubLinkHost"] = linkHost
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     compileOptions {
@@ -22,7 +37,12 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
         isCoreLibraryDesugaringEnabled = true
     }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
+    if (linkHost.isNotEmpty()) {
+        // Only declare verifiable web links in builds with an explicitly configured host.
+        sourceSets.getByName("debug").manifest.srcFile("src/links/AndroidManifest.xml")
+        sourceSets.getByName("release").manifest.srcFile("src/links/AndroidManifest.xml")
+    }
 }
 kotlin { jvmToolchain(17) }
 ksp { arg("room.schemaLocation", "${projectDir}/schemas") }

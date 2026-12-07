@@ -27,6 +27,7 @@ import org.schabi.newpipe.extractor.search.SearchExtractor
 import org.schabi.newpipe.extractor.stream.AudioStream
 import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
+import org.schabi.newpipe.extractor.stream.StreamType
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -93,6 +94,17 @@ object YouTube {
             else Track(id, item.name.orEmpty(), item.uploaderName.orEmpty(), item.duration * 1000)
         }
         return SearchBatch(tracks, nextPage?.takeIf { Page.isValid(it) })
+    }
+
+    /** Metadata only for an explicitly opened track link. Playback keeps its own resolver. */
+    fun track(id: String): Track {
+        require(isTrackId(id))
+        val extractor = ServiceList.YouTube.getStreamExtractor("https://www.youtube.com/watch?v=" + id)
+        extractor.fetchPage()
+        val length = extractor.length
+        if (extractor.streamType !in setOf(StreamType.VIDEO_STREAM, StreamType.AUDIO_STREAM) ||
+            length <= 0 || length > Long.MAX_VALUE / 1000) throw IOException("Unsupported track")
+        return Track(id, extractor.name.orEmpty(), extractor.uploaderName.orEmpty(), length * 1000)
     }
 
     fun audio(id: String): AudioSource {

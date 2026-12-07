@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.musichub",
+      "sha256_cert_fingerprints": [
+        "4E:8C:6D:DC:7C:D9:6F:10:2F:7B:FB:0D:F0:34:BF:00:DF:1D:F1:60:F9:7E:FE:A7:42:8E:40:4C:1A:18:4D:6A"
+      ]
+    }
+  }
+]

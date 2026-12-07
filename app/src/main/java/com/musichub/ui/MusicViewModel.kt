@@ -11,6 +11,7 @@ import com.musichub.core.SearchPage
 import com.musichub.core.SearchPager
 import com.musichub.core.Track
 import com.musichub.core.TrackSort
+import com.musichub.core.isTrackId
 import com.musichub.core.searchPageSize
 import com.musichub.core.nearbyPageIndices
 import com.musichub.core.estimateBytes
@@ -35,6 +36,8 @@ sealed interface SearchState {
     data class Results(val page: SearchPage, val loading: Boolean = false) : SearchState
 }
 
+data class SharedTrackOpen(val id: String, val requestId: Long, val track: Track? = null)
+
 class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application.musicHub
     val recommendations = HomeRecommendationsController(application, viewModelScope)
@@ -47,6 +50,50 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     val settings = app.settings.values
     private val _message = MutableStateFlow<String?>(null)
     val message = _message.asStateFlow()
+    internal var initialShareIntentHandled = false
+    private var sharedTrackJob: Job? = null
+    private var sharedTrackSequence = 0L
+    private val _sharedTrack = MutableStateFlow<SharedTrackOpen?>(null)
+    val sharedTrack = _sharedTrack.asStateFlow()
+
+    fun openSharedTrack(id: String) {
+        if (!isTrackId(id)) { invalidSharedLink(); return }
+        cancelSharedTrack()
+        val request = SharedTrackOpen(id, ++sharedTrackSequence)
+        _sharedTrack.value = request
+        sharedTrackJob = viewModelScope.launch {
+            try {
+                val track = withContext(Dispatchers.IO) {
+                    app.database.saved().find(id)?.takeIf { app.library.localFile(id) != null }?.track()
+                        ?: YouTube.track(id)
+                }
+                ensureActive()
+                _sharedTrack.value = request.copy(track = track)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                ensureActive()
+                _sharedTrack.value = null
+                _message.value = if (online()) "Не удалось открыть трек по ссылке" else "Нет подключения к интернету"
+                app.diagnostics.log("share.track.failed")
+            }
+        }
+    }
+
+    fun consumeSharedTrack(request: SharedTrackOpen): Track? {
+        if (_sharedTrack.value !== request) return null
+        val track = request.track ?: return null
+        _sharedTrack.value = null
+        return track
+    }
+
+    fun cancelSharedTrack() {
+        sharedTrackJob?.cancel()
+        sharedTrackJob = null
+        _sharedTrack.value = null
+    }
+
+    fun invalidSharedLink() { _message.value = "Неподдерживаемая ссылка на трек" }
 
     fun search(query: String, size: Int) {
         searchJob?.cancel()

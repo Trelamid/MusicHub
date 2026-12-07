@@ -1,5 +1,12 @@
 # MusicHub — история изменений
 
+## Version 0.2.13
+
+- Player share button and bottom sheet: Telegram, WhatsApp, copy link and Android Sharesheet. Shares only public track identifiers and metadata, never a signed media URL or session.
+- Cold/warm incoming MusicHub deep links and YouTube text shares. Local saved track first, separate metadata lookup otherwise; reuse the existing playback queue. Strict URL/ID validation, cancellation and one-time request consumption.
+- Optional HTTPS App Links host, static landing pages and release certificate association. Website/domain deployment and Android acceptance pending. Without a configured host, use the custom URI and a YouTube fallback in messages.
+- No changes to playback service, download engine, search resolver or account session storage.
+
 ## Version 0.2.12
 
 - Experimental, opt-in ordinary YouTube home recommendations in the empty search screen. Explicit import of a user-provided session, encrypted app-private storage, refresh and unlink. Metadata-only HTTPS client, separate from existing anonymous search/playback/download requests.

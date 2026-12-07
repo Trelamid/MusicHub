@@ -35,6 +35,7 @@ fun MusicHubScreen(controller: MediaController?, connectionFailed: Boolean, mode
     val recommendations by model.recommendations.state.collectAsStateWithLifecycle()
     val settings by model.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
     val message by model.message.collectAsStateWithLifecycle()
+    val sharedTrack by model.sharedTrack.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     var tab by rememberSaveable { mutableStateOf(Tab.SEARCH) }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
@@ -53,6 +54,18 @@ fun MusicHubScreen(controller: MediaController?, connectionFailed: Boolean, mode
         onDispose { model.recommendations.setVisible(false) }
     }
 
+    LaunchedEffect(sharedTrack, controller, connectionFailed) {
+        val request = sharedTrack ?: return@LaunchedEffect
+        if (connectionFailed) {
+            model.cancelSharedTrack()
+            return@LaunchedEffect
+        }
+        val target = controller ?: return@LaunchedEffect
+        val track = model.consumeSharedTrack(request) ?: return@LaunchedEffect
+        settingsOpen = false
+        tab = Tab.PLAYER
+        target.playQueue(listOf(track), 0)
+    }
     BackHandler(enabled = settingsOpen) { settingsOpen = false }
     LaunchedEffect(controller, lifecycleOwner) {
         if (controller == null) return@LaunchedEffect
@@ -112,6 +125,13 @@ fun MusicHubScreen(controller: MediaController?, connectionFailed: Boolean, mode
             }
         ) { padding ->
             Column(Modifier.fillMaxSize().padding(padding)) {
+                if (sharedTrack != null) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Открываем трек…", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = model::cancelSharedTrack) { Text("Отмена") }
+                    }
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
                 if (connectionFailed) Text("Ошибка подключения к плееру", Modifier.padding(16.dp),
                     color = MaterialTheme.colorScheme.error)
                 if (settingsOpen) SettingsScreen(settings, model)
@@ -121,12 +141,14 @@ fun MusicHubScreen(controller: MediaController?, connectionFailed: Boolean, mode
                         search, savedById, playback.track?.id, animatePlayback, controller != null,
                         settings.searchSort, model::setSearchSort, model::changePage,
                         recommendations, model.recommendations::refresh) { queue, index ->
+                        model.cancelSharedTrack()
                         controller?.playQueue(queue, index)
                     }
                     Tab.PLAYER -> PlayerScreen(playback, controller, savedById, model,
                         libraryLoaded = savedRows != null)
                     Tab.SAVED -> SavedScreen(saved, playback.track?.id, animatePlayback, controller != null,
                         settings.librarySort, model::setLibrarySort) { queue, index ->
+                        model.cancelSharedTrack()
                         controller?.playQueue(queue, index)
                     }
                 }

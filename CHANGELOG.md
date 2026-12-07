@@ -1,5 +1,12 @@
 # MusicHub — история изменений
 
+## Version 0.2.16
+
+- Built-in GitHub Releases updater: automatic startup check once per 24 hours, manual check, cached result, version and release notes, transfer size and savings, progress and cancellation.
+- Byte-exact differential updates (MHDELTA1, gzip-compressed rolling-block COPY/LITERAL format) from up to three preceding stable releases. Exact source SHA-256 required; only smaller verified patches are included. Full APK available if the patch is absent, incompatible or fails.
+- Verify asset SHA-256 and reconstructed APK size, package, newer versionCode, exact versionName and matching installed signer; Android PackageInstaller with explicit installation permission and system confirmation. No changes to library, playback, settings storage or Google OAuth.
+- `make release` generates `MusicHub.apk`, `update.json` and eligible patches; `make publish` validates artifact hashes, source commit and production signer metadata, then publishes all listed assets via GitHub CLI.
+
 ## Version 0.2.15
 
 - Show the linked Google account email in the compact Settings account card using the existing persisted account name. Keep the identity through refresh/error states and clear it when local unlink completes. No additional OAuth scopes or storage.

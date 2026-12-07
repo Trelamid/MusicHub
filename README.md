@@ -6,7 +6,7 @@
   <p><strong>Только аудиопоток · Меньше трафика · Офлайн-медиатека · Без регистрации в MusicHub</strong></p>
   <p><a href="#установка"><strong>Установить MusicHub</strong></a> · <a href="#галерея">Посмотреть интерфейс</a></p>
   <p>
-    <img src="https://img.shields.io/badge/version-0.2.15-75E6B5?style=flat-square" alt="Version 0.2.15">
+    <img src="https://img.shields.io/badge/version-0.2.16-75E6B5?style=flat-square" alt="Version 0.2.16">
     <img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android 8.0+">
   </p>
 </div>
@@ -70,7 +70,7 @@
 
 ### Из готового APK
 
-Предыдущий релиз [v0.2.11](https://github.com/Trelamid/MusicHub/releases/tag/v0.2.11) опубликован. Постоянная ссылка для будущих стабильных релизов: [MusicHub.apk](https://github.com/Trelamid/MusicHub/releases/latest/download/MusicHub.apk). Команда `make release` создаёт одноимённый подписанный APK для Latest Release. Текущая версия исходников 0.2.15 добавляет прямое открытие ссылок YouTube. Сведения о предоставленном для проверки APK v0.2.11: [описание релиза](docs/RELEASE_NOTES.md) и [SHA-256](docs/releases/v0.2.11.sha256).
+Опубликован [v0.2.15](https://github.com/Trelamid/MusicHub/releases/tag/v0.2.15). Постоянная ссылка для стабильных релизов: [MusicHub.apk](https://github.com/Trelamid/MusicHub/releases/latest/download/MusicHub.apk). Команда `make release` создаёт одноимённый подписанный APK для Latest Release. Текущая версия исходников 0.2.16 добавляет встроенные обновления с GitHub Releases и компактные дифференциальные пакеты. [Как обновляться и публиковать релизы](docs/UPDATES.md). Сведения о предоставленном для проверки APK v0.2.11: [описание релиза](docs/RELEASE_NOTES.md) и [SHA-256](docs/releases/v0.2.11.sha256).
 
 1. Передайте APK на Android-устройство (Android 8.0 или новее).
 2. Откройте файл и разрешите установку из используемого источника, если Android запросит это.
@@ -147,7 +147,8 @@ make install APK=app/build/outputs/apk/debug/app-debug.apk
 | `make plan` | Проверка JDK, SDK, Gradle и наличия кэшей без скачивания |
 | `make setup` | Подготовка инструментов и проверка версии Gradle |
 | `make build` | Сборка debug APK |
-| `make release` | Тесты, release-сборка, подпись постоянным ключом и проверка APK |
+| `make release` | Тесты, release-сборка, подпись, проверка APK, update.json и подходящие патчи |
+| `make publish` | Публикация проверенных файлов текущей версии в GitHub Releases через gh |
 | `make run` | Тесты, сборка, установка и запуск |
 | `make install APK=/path/to/app.apk` | Установка готового APK и запуск через ADB без сборки |
 | `make test` | JVM-тесты |
@@ -171,13 +172,13 @@ make install APK=app/build/outputs/apk/debug/app-debug.apk
 
 ## Релиз для RuStore
 
-Для публикации нужен APK, подписанный постоянным релизным ключом. Текущая версия исходников: **0.2.15**, `versionCode = 20`, пакет `com.musichub`.
+Для публикации нужен APK, подписанный постоянным релизным ключом. Текущая версия исходников: **0.2.16**, `versionCode = 21`, пакет `com.musichub`.
 
 ```bash
 make release
 ```
 
-При наличии ключа `~/MusicHub-release.jks` (alias `musichub`) команда автоматически собирает и проверяет подписанный APK. Результат: `app/build/outputs/signed/MusicHub.apk`. Если ключ ещё не создан, сначала выполните шаг создания ключа из инструкции. Для сборки из локального кэша используйте `make release OFFLINE=1`.
+При наличии ключа `~/MusicHub-release.jks` (alias `musichub`) команда автоматически собирает и проверяет подписанный APK. Результат: `app/build/outputs/signed/MusicHub.apk`, `update.json` и подходящие патчи. Для публикации на GitHub используйте `make publish` после проверки APK на устройстве. Если ключ ещё не создан, сначала выполните шаг создания ключа из инструкции. Для сборки из локального кэша используйте `make release OFFLINE=1`.
 
 **[Полная инструкция: ключ, сборка, подпись APK и публикация в RuStore →](docs/RELEASE.md)**
 

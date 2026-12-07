@@ -79,11 +79,11 @@ internal class UpdateController(context: Context, private val diagnostics: Diagn
         if (!force && !due && loaded) return
         loaded = true
         val online = force || due
-        if (online) prefs.edit().putLong("lastAttempt", now).apply()
+        if (online) prefs.edit().putLong("lastAttempt", now).putBoolean("lastAttemptOk", false).apply()
         _state.value = _state.value.copy(stage = UpdateStage.CHECKING, notice = null, failed = false)
         job = scope.launch {
             try {
-                var failed = false
+                var failed = !online && !prefs.getBoolean("lastAttemptOk", false)
                 val result = withContext(Dispatchers.IO) {
                     val oldSession = prefs.getInt("installSession", -1)
                     if (oldSession >= 0) {
@@ -97,6 +97,7 @@ internal class UpdateController(context: Context, private val diagnostics: Diagn
                             // Validate before caching; a malformed response cannot erase the last good result.
                             parseRelease(fresh, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE.toLong())
                             remember(fresh)
+                            prefs.edit().putBoolean("lastAttemptOk", true).apply()
                             documents = fresh
                         } catch (error: CancellationException) { throw error }
                         catch (_: Exception) { failed = true }
@@ -231,9 +232,11 @@ internal class UpdateController(context: Context, private val diagnostics: Diagn
         }
         _state.update { it.copy(stage = UpdateStage.INSTALLING, notice = null, failed = false) }
         job = scope.launch {
+            var verified = false
             try {
                 withContext(Dispatchers.IO) {
                     verifyApk(release, apk)
+                    verified = true
                     val installer = app.packageManager.packageInstaller
                     val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
                         setAppPackageName(app.packageName)
@@ -262,7 +265,10 @@ internal class UpdateController(context: Context, private val diagnostics: Diagn
                 }
             } catch (error: CancellationException) { throw error }
             catch (_: Exception) {
-                _state.update { it.copy(stage = UpdateStage.READY, failed = true, notice = "Не удалось запустить установку.") }
+                if (!verified) apk.delete()
+                _state.update { it.copy(stage = if (verified) UpdateStage.READY else UpdateStage.IDLE,
+                    failed = true, notice = if (verified) "Не удалось запустить установку."
+                        else "APK отсутствует или не прошёл повторную проверку. Скачайте обновление заново.") }
                 diagnostics.log("update.install.failed")
             }
         }
@@ -307,7 +313,7 @@ internal class UpdateController(context: Context, private val diagnostics: Diagn
         diagnostics.log("update.install.result", mapOf("status" to status.toLong()))
         if (status == PackageInstaller.STATUS_SUCCESS) {
             apk.delete()
-            prefs.edit().remove("release").remove("metadata").remove("lastAttempt").apply()
+            prefs.edit().remove("release").remove("metadata").remove("lastAttempt").remove("lastAttemptOk").apply()
             _state.value = UpdateUi(checked = true, notice = "Обновление установлено.")
         } else {
             _state.update { it.copy(stage = if (it.release != null && apk.isFile) UpdateStage.READY else UpdateStage.IDLE,

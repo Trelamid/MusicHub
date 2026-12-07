@@ -101,7 +101,14 @@ internal fun UpdateSettings(controller: UpdateController) {
         if (release.notes.isNotBlank()) TextButton(onClick = { showNotes = true }, modifier = Modifier.fillMaxWidth()) {
             Text("Список изменений")
         }
-    } else if (state.stage == UpdateStage.CHECKING) LinearProgressIndicator(Modifier.fillMaxWidth())
+    } else when (state.stage) {
+        UpdateStage.CHECKING, UpdateStage.INSTALLING -> LinearProgressIndicator(Modifier.fillMaxWidth())
+        UpdateStage.CONFIRMATION -> {
+            Button(onClick = { controller.confirm(context) }, modifier = Modifier.fillMaxWidth()) { Text("Подтвердить установку") }
+            TextButton(onClick = controller::cancelInstall) { Text("Отмена") }
+        }
+        else -> Unit
+    }
     state.notice?.let { Text(it, style = MaterialTheme.typography.bodySmall,
         color = if (state.failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) }
     if (state.stage == UpdateStage.IDLE) OutlinedButton(onClick = { controller.check(force = true) },

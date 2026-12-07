@@ -1,4 +1,11 @@
-# Release readiness — 0.2.15
+# Release readiness — 0.2.16
+
+## v0.2.16 checks (pending Android acceptance)
+
+- Implemented GitHub latest release check (24-hour persisted throttle, manual check, cached release data), update card and notification, verified delta/full download, explicit PackageInstaller session with non-exported callback, required user confirmation, and full APK fallback. No new dependencies; REQUEST_INSTALL_PACKAGES added for direct GitHub distribution.
+- Implemented MHDELTA1 Python rolling-block/gzip generator, bounded streaming Kotlin decoder, metadata generation after verified signing, previous release retrieval/cache and make publish. Local exact-blob verification and tests: 5/5 Kotlin delta methods (standalone JDK 17 harness, only JUnit annotations removed); 5/5 Python delta/selection tests; 14/14 simulated release/signing/metadata shell tests. Cross-language synthetic 14 MiB fixture: patch 524894 bytes, output 14704377 bytes, SHA-256 identical (f9d107d0e0bed1807273301c73348a9b889d551a3b27e26c9e2910f2bc0a9f89). Synthetic result is not a measurement of actual release APK savings.
+- Real Android SDK/Gradle build, device installation, permission/confirmation lifecycle, and new Android ReleaseCatalog instrumentation tests not run in the development environment. Actual signed APK and release patches must be generated on the owner's Mac. First installation of v0.2.16 is a full APK because v0.2.15 lacks the updater. Test delta updating on a later higher versionCode signed with the production key. No remote v0.2.16 release created.
+
 
 ## v0.2.15 checks (pending Android acceptance)
 

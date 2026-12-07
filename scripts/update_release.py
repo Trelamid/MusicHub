@@ -242,6 +242,7 @@ def generate(args):
             print("Skipping base " + previous + " (" + type(error).__name__ + ")", file=sys.stderr)
     metadata = {"schema": 1, "version": version, "versionCode": code, "package": PACKAGE,
                 "commit": command("git", "rev-parse", "HEAD").strip(),
+                "dirty": bool(command("git", "status", "--porcelain").strip()),
                 "signerSha256": cert, "apk": asset_info(APK, new), "patches": patches}
     (out / "update.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
     print("Generated update.json and " + str(len(patches)) + " smaller patch(es).")
@@ -256,7 +257,7 @@ def publish(args):
     version = meta["version"]
     version_key(version)
     head = command("git", "rev-parse", "HEAD").strip()
-    if command("git", "status", "--porcelain").strip() or meta["commit"] != head:
+    if command("git", "status", "--porcelain").strip() or meta["commit"] != head or meta.get("dirty", True):
         raise ValueError("Commit changes and rebuild before publishing")
     gradle = Path("app/build.gradle.kts").read_text(encoding="utf-8")
     if not re.search(r'^\s*versionName\s*=\s*"' + re.escape(version) + r'"\s*$', gradle, re.M) or not re.search(r"^\s*versionCode\s*=\s*" + str(meta["versionCode"]) + r"\s*$", gradle, re.M):

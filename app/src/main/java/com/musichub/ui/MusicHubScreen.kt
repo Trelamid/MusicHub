@@ -53,7 +53,7 @@ fun MusicHubScreen(controller: MediaController?, connectionFailed: Boolean, mode
     LaunchedEffect(model) { model.updates.check() }
     LaunchedEffect(update.release?.version, lifecycleState) {
         val version = update.release?.version ?: return@LaunchedEffect
-        if (!lifecycleState.isAtLeast(Lifecycle.State.STARTED) || announcedVersion == version) return@LaunchedEffect
+        if (!lifecycleState.isAtLeast(Lifecycle.State.RESUMED) || announcedVersion == version) return@LaunchedEffect
         announcedVersion = version
         if (snackbar.showSnackbar("Доступно обновление " + version, actionLabel = "Настройки",
                 duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) settingsOpen = true

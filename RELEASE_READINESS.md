@@ -1,4 +1,15 @@
-# Release readiness — 0.2.11
+# Release readiness — 0.2.12
+
+Status: EXPERIMENTAL YOUTUBE HOME RECOMMENDATIONS / CORE TESTS PASS / ANDROID BUILD AND LIVE ACCOUNT ACCEPTANCE PENDING.
+
+## v0.2.12 checks
+
+- Separate recommendation controller, HTTPS home-page client and Android Keystore AES-GCM session store. Explicit session import validates the authenticated response before persisting. No credential collection, automated Google sign-in, music.youtube.com requests, account credentials in the existing player, or anonymous recommendation fallback.
+- Local pure Kotlin harness compiled the exact Track.kt (f70f2c6454cd46a7be0552e6e8b668fa3fb94de1), new HomeRecommendations.kt (829218fcd864c60f3787e68f15092fca0e3d48cf) and the seven new tests (source blob 3de119e2f61f457543848aea01b6ee97cd30e5ef; annotations removed only for standalone execution). 7/7 passed. Coverage: two card layouts, deduplication/order, exclusions, authentication markers, unsupported/empty feeds, cap and bounded JSON/session input. Extractor HTML fixture JSON independently validated; two adapter tests and one Android encryption/unlink test authored but not executed.
+- No Android SDK, Gradle dependency cache, device, or network access in the local execution environment. No full build, Android instrumentation, real YouTube session or live personalized feed verified. No new signed APK produced. Historical test counts below are not rerun results.
+- Acceptance: import an explicitly authorized test account session; compare empty search list against its ordinary YouTube home page; search normally, clear the query, refresh, reject an expired session, unlink, restart, test airplane mode. Verify no session material in exported logs and no changes to playback, download, saved-track behavior or permissions.
+
+## Historical baseline — v0.2.11
 
 Status: SAVED TRACK BUFFERING INDICATOR REMOVED / LOCAL REGRESSIONS VERIFIED / ANDROID UI ACCEPTANCE PENDING.
 

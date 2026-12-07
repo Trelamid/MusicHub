@@ -33,12 +33,14 @@ import com.musichub.core.formatBytes
 import com.musichub.core.formatTime
 import com.musichub.core.nearbyPageIndices
 import com.musichub.data.SavedTrack
+import com.musichub.recommendations.HomeRecommendationsUi
 
 @Composable
 fun SearchScreen(query: String, onQuery: (String) -> Unit, onSearch: () -> Unit,
                  onRetry: () -> Unit, state: SearchState, saved: Map<String, SavedTrack>, currentId: String?,
                  animatePlayback: Boolean, enabled: Boolean, order: TrackSort,
                  onSort: (TrackSort) -> Unit, onPage: (Int) -> Unit,
+                 recommendations: HomeRecommendationsUi, onRefreshRecommendations: () -> Unit,
                  onPlay: (List<Track>, Int) -> Unit) {
     val focus = LocalFocusManager.current
     val submit = { focus.clearFocus(); onSearch() }
@@ -55,6 +57,11 @@ fun SearchScreen(query: String, onQuery: (String) -> Unit, onSearch: () -> Unit,
         FilledIconButton(onClick = submit, enabled = query.isNotBlank(), modifier = Modifier.size(52.dp)) {
             HubIcon(R.drawable.ic_search, "Найти")
         }
+    }
+    if (query.isBlank() && recommendations.linked) {
+        HomeRecommendationList(recommendations, saved, currentId, animatePlayback, enabled,
+            onRefreshRecommendations, onPlay)
+        return
     }
     when (state) {
         SearchState.Initial -> EmptyState("Найдите музыку", "Введите название трека или исполнителя.", R.drawable.ic_search)
@@ -76,6 +83,35 @@ fun SearchScreen(query: String, onQuery: (String) -> Unit, onSearch: () -> Unit,
             key(state.page.index, state.page.size, order) {
                 TrackList(ordered, saved, currentId, animatePlayback, enabled, false,
                     footer = { SearchPagination(state.page, state.loading, onPage) }) { onPlay(ordered, it) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeRecommendationList(state: HomeRecommendationsUi, saved: Map<String, SavedTrack>,
+                                   currentId: String?, animatePlayback: Boolean, enabled: Boolean,
+                                   onRefresh: () -> Unit, onPlay: (List<Track>, Int) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+        horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Text("Рекомендации YouTube", Modifier.weight(1f),
+            style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        TextButton(onClick = onRefresh, enabled = !state.busy) { Text("Обновить") }
+    }
+    when {
+        state.busy && state.tracks.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
+        }
+        state.failure != null -> EmptyState("Рекомендации недоступны", homeFailureMessage(state.failure),
+            R.drawable.ic_search, onRefresh)
+        state.tracks.isEmpty() -> EmptyState("Нет рекомендаций", "YouTube пока не предоставил подходящих видео.",
+            R.drawable.ic_search, onRefresh)
+        else -> {
+            if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            key("youtube-home") {
+                TrackList(state.tracks, saved, currentId, animatePlayback, enabled, false) {
+                    onPlay(state.tracks, it)
+                }
             }
         }
     }

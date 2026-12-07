@@ -32,6 +32,7 @@ fun MusicHubScreen(controller: MediaController?, connectionFailed: Boolean, mode
     val savedRows by model.saved.collectAsStateWithLifecycle(initialValue = null)
     val saved = savedRows.orEmpty()
     val search by model.search.collectAsStateWithLifecycle()
+    val recommendations by model.recommendations.state.collectAsStateWithLifecycle()
     val settings by model.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
     val message by model.message.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
@@ -43,6 +44,14 @@ fun MusicHubScreen(controller: MediaController?, connectionFailed: Boolean, mode
     val lifecycleOwner = LocalLifecycleOwner.current
     val lifecycleState by lifecycleOwner.lifecycle.currentStateFlow.collectAsState()
     val animatePlayback = playback.audible && lifecycleState.isAtLeast(Lifecycle.State.STARTED)
+    val showRecommendations = !settingsOpen && tab == Tab.SEARCH && query.isBlank() &&
+        lifecycleState.isAtLeast(Lifecycle.State.STARTED)
+    LaunchedEffect(showRecommendations) {
+        model.recommendations.setVisible(showRecommendations)
+    }
+    DisposableEffect(model) {
+        onDispose { model.recommendations.setVisible(false) }
+    }
 
     BackHandler(enabled = settingsOpen) { settingsOpen = false }
     LaunchedEffect(controller, lifecycleOwner) {
@@ -110,7 +119,8 @@ fun MusicHubScreen(controller: MediaController?, connectionFailed: Boolean, mode
                     Tab.SEARCH -> SearchScreen(query, { query = it }, { model.search(query, settings.searchPageSize) },
                         { model.retrySearch(query, settings.searchPageSize) },
                         search, savedById, playback.track?.id, animatePlayback, controller != null,
-                        settings.searchSort, model::setSearchSort, model::changePage) { queue, index ->
+                        settings.searchSort, model::setSearchSort, model::changePage,
+                        recommendations, model.recommendations::refresh) { queue, index ->
                         controller?.playQueue(queue, index)
                     }
                     Tab.PLAYER -> PlayerScreen(playback, controller, savedById, model,

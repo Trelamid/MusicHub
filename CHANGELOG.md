@@ -1,5 +1,11 @@
 # MusicHub — история изменений
 
+## Version 0.2.12
+
+- Experimental, opt-in ordinary YouTube home recommendations in the empty search screen. Explicit import of a user-provided session, encrypted app-private storage, refresh and unlink. Metadata-only HTTPS client, separate from existing anonymous search/playback/download requests.
+- Up to 50 regular video cards in original recommendation order; skips unsupported cards, live streams, Shorts, playlists and duplicates. Existing track rows and queue handling reused. No YouTube Music or new dependencies.
+- Session-based import is not a Google OAuth sign-in; live account compatibility and Android acceptance remain unverified.
+
 ## Version 0.2.11
 
 - Removes the playback-buffering progress bar entirely for saved tracks. Until the saved library has loaded, the indicator also remains hidden. Online tracks retain the 350 ms grace period. Playback errors, real decoder buffering, seeking and download progress are unchanged.

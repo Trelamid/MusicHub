@@ -17,6 +17,7 @@ import com.musichub.core.estimateBytes
 import com.musichub.data.AppTheme
 import com.musichub.extractor.YouTube
 import com.musichub.musicHub
+import com.musichub.recommendations.HomeRecommendationsController
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -36,6 +37,7 @@ sealed interface SearchState {
 
 class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application.musicHub
+    val recommendations = HomeRecommendationsController(application, viewModelScope)
     private var searchJob: Job? = null
     private var searchSession: SearchPager<*>? = null
     private var submittedQuery = ""

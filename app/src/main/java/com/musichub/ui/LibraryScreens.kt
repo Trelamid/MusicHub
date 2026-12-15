@@ -73,7 +73,7 @@ fun SearchScreen(query: String, onQuery: (String) -> Unit, onSearch: () -> Unit,
                     Text("Введите название трека или исполнителя.", style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                    Text("После подключения будут доступны понравившиеся видео YouTube.",
+                    Text("После подключения появятся персональные рекомендации обычного YouTube.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     recommendations.accountFailure?.let {
@@ -85,7 +85,7 @@ fun SearchScreen(query: String, onQuery: (String) -> Unit, onSearch: () -> Unit,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     }
                     if (recommendations.busy) CircularProgressIndicator()
-                    Button(onClick = onLinkAccount, enabled = !recommendations.busy) { Text("Привязать аккаунт") }
+                    Button(onClick = onLinkAccount, enabled = !recommendations.busy) { Text("Подключить YouTube") }
                 }
             }
         }
@@ -122,7 +122,7 @@ private fun HomeRecommendationList(state: HomeRecommendationsUi, saved: Map<Stri
                                    onRefresh: () -> Unit, onLinkAccount: () -> Unit, onPlay: (List<Track>, Int) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp),
         horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Text("Понравившиеся видео YouTube", Modifier.weight(1f),
+        Text("Рекомендации YouTube", Modifier.weight(1f),
             style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         TextButton(onClick = onRefresh, enabled = !state.busy) { Text("Обновить") }
     }
@@ -141,12 +141,12 @@ private fun HomeRecommendationList(state: HomeRecommendationsUi, saved: Map<Stri
                             Text(it, style = MaterialTheme.typography.bodySmall,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                         }
-                        Button(onClick = onLinkAccount, enabled = !state.busy) { Text("Переподключить аккаунт") }
+                        Button(onClick = onLinkAccount, enabled = !state.busy) { Text("Подключить сессию заново") }
                     }
                 }
             } else EmptyState("Видео недоступны", homeFailureMessage(failure), R.drawable.ic_search, onRefresh)
         }
-        state.tracks.isEmpty() -> EmptyState("Нет понравившихся видео", "YouTube не вернул подходящих публичных видео.",
+        state.tracks.isEmpty() -> EmptyState("Нет рекомендаций", "YouTube не вернул подходящих видео.",
             R.drawable.ic_search, onRefresh)
         else -> {
             if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())

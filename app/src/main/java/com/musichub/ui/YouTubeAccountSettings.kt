@@ -1,9 +1,6 @@
 package com.musichub.ui
 
-import android.accounts.AccountManager
-import android.app.Activity
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -16,36 +13,26 @@ import com.musichub.R
 import com.musichub.core.HomeFailure
 import com.musichub.recommendations.HomeRecommendationsController
 
-/** Register at the root screen, not inside Settings, so navigation cannot lose a result. */
+/** The document picker is registered at the root, so it survives navigation. */
 @Composable
 internal fun rememberYouTubeAccountLink(controller: HomeRecommendationsController): () -> Unit {
-    val accountPicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            val data = result.data
-            controller.accountPicked(data?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME),
-                data?.getStringExtra(AccountManager.KEY_ACCOUNT_TYPE))
-        } else controller.accountPicked(null, null)
+    var confirmImport by remember { mutableStateOf(false) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let(controller::importSession)
     }
-    val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
-        controller.consentFinished(result.data, result.resultCode)
-    }
-    val pending by controller.resolution.collectAsStateWithLifecycle()
-    LaunchedEffect(pending) {
-        val resolution = controller.takeResolution() ?: return@LaunchedEffect
-        try {
-            consent.launch(IntentSenderRequest.Builder(resolution.intentSender).build())
-        } catch (error: Exception) {
-            controller.consentLaunchFailed(error)
-        }
-    }
-    return {
-        if (controller.beginLink()) {
-            try {
-                accountPicker.launch(AccountManager.newChooseAccountIntent(null, null,
-                    arrayOf("com.google"), null, null, null, null))
-            } catch (_: Exception) { controller.pickerFailed() }
-        }
-    }
+    if (confirmImport) AlertDialog(
+        onDismissRequest = { confirmImport = false },
+        title = { Text("Подключить рекомендации YouTube") },
+        text = { Text("Выберите локальный текстовый файл с Cookie-заголовком собственной сессии www.youtube.com. " +
+            "Это конфиденциальные данные доступа. MusicHub хранит их зашифрованными на устройстве и использует только для чтения главной ленты YouTube. " +
+            "Не передавайте файл разработчику или другим людям. Прежний Google OAuth не предоставляет доступ к этой ленте. " +
+            "Отвязка удаляет локальную копию сессии, но не завершает вход в браузере.") },
+        confirmButton = { TextButton(onClick = {
+            confirmImport = false
+            picker.launch(arrayOf("text/plain", "application/octet-stream"))
+        }) { Text("Выбрать файл") } },
+        dismissButton = { TextButton(onClick = { confirmImport = false }) { Text("Отмена") } })
+    return { confirmImport = true }
 }
 
 @Composable
@@ -57,22 +44,20 @@ internal fun YouTubeAccountSettings(controller: HomeRecommendationsController, o
             if (state.busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
             else HubIcon(R.drawable.ic_link, null, Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
-            Text("Привязать аккаунт")
+            Text("Подключить YouTube")
         }
     } else {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             HubIcon(R.drawable.ic_check, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Аккаунт привязан", style = MaterialTheme.typography.titleSmall)
-                state.accountEmail?.let { email ->
-                    Text(email, style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                Text("Сессия YouTube подключена", style = MaterialTheme.typography.titleSmall)
+                Text("Оригинальные рекомендации YouTube", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (state.busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-            else if (failure != null) IconButton(onClick = onLink) {
-                HubIcon(R.drawable.ic_link, "Переподключить аккаунт")
+            else IconButton(onClick = onLink) {
+                HubIcon(R.drawable.ic_link, "Заменить сессию")
             }
             IconButton(onClick = controller::unlink, enabled = !state.busy) {
                 HubIcon(R.drawable.ic_close, "Отвязать аккаунт")
@@ -86,9 +71,9 @@ internal fun YouTubeAccountSettings(controller: HomeRecommendationsController, o
 }
 
 internal fun homeFailureMessage(failure: HomeFailure): String = when (failure) {
-    HomeFailure.INVALID_SESSION, HomeFailure.SESSION_REJECTED ->
-        "Google не предоставил доступ. Проверьте подключение аккаунта, Google Play Services и настройку OAuth."
-    HomeFailure.UNSUPPORTED -> "YouTube не предоставил поддерживаемый список видео."
-    HomeFailure.NETWORK -> "Не удалось получить видео YouTube. Проверьте соединение."
-    HomeFailure.STORAGE -> "Не удалось сохранить данные привязки."
+    HomeFailure.INVALID_SESSION -> "Файл не содержит поддерживаемую сессию YouTube."
+    HomeFailure.SESSION_REJECTED -> "YouTube не подтвердил вход. Подключите действующую сессию заново."
+    HomeFailure.UNSUPPORTED -> "YouTube не предоставил поддерживаемую ленту рекомендаций."
+    HomeFailure.NETWORK -> "Не удалось получить рекомендации YouTube. Проверьте соединение."
+    HomeFailure.STORAGE -> "Не удалось прочитать или сохранить данные сессии."
 }

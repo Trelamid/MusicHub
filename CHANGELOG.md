@@ -1,5 +1,11 @@
 # MusicHub — история изменений
 
+## Version 0.2.17 (experimental branch)
+
+- Replace liked-video OAuth feed with the signed-in ordinary YouTube WEB InnerTube browse endpoint, FEwhat_to_watch. Preserve YouTube order, skip unsupported entries and show up to 50 playable-format candidates from the first response. No YouTube Music, local recommendation ranking or liked-video fallback.
+- Explicit local session import via Android document picker; existing Android Keystore AES-GCM store, no shared cookies, redirects or transmission to other hosts. Bootstrap web context obtained from YouTube, read-only browse response must explicitly indicate signed-in status. A separate session is required; old OAuth token cannot be converted. No claim of a verified email from the imported session.
+- No changes to search, media playback, saving, library or updater. Real Android build and authenticated live acceptance pending.
+
 ## Version 0.2.16
 
 - Built-in GitHub Releases updater: automatic startup check once per 24 hours, manual check, cached result, version and release notes, transfer size and savings, progress and cancellation.

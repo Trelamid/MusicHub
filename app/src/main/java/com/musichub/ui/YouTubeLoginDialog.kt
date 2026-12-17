@@ -29,14 +29,9 @@ import com.musichub.recommendations.YOUTUBE_ORIGIN
 import kotlinx.coroutines.delay
 
 private val youtubeHosts = setOf("www.youtube.com", "m.youtube.com", "youtube.com")
-private val loginHosts = youtubeHosts + setOf(
-    "accounts.google.com", "accounts.youtube.com", "consent.google.com", "consent.youtube.com",
-    "myaccount.google.com", "www.google.com", "gds.google.com"
-)
-
-internal fun trustedLoginHost(url: Uri): String? {
-    if (url.scheme != "https" || url.userInfo != null || url.port !in setOf(-1, 443)) return null
-    return url.host?.takeIf { it in loginHosts }
+internal fun httpsLoginHost(url: Uri): String? {
+    if (!url.scheme.equals("https", ignoreCase = true) || url.userInfo != null) return null
+    return url.host?.lowercase()?.takeIf { it.isNotBlank() }
 }
 
 /** Only use cookies applicable to the ordinary YouTube origin, never Google account-site cookies. */
@@ -77,8 +72,10 @@ internal fun YouTubeLoginDialog(controller: HomeRecommendationsController, onDis
         val view = browser ?: return@LaunchedEffect
         if (attempted || state.busy) return@LaunchedEffect
         while (true) {
-            val currentHost = view.url?.let { trustedLoginHost(Uri.parse(it)) }
-            if (currentHost != null && currentHost in youtubeHosts) {
+            val currentUrl = view.url?.let(Uri::parse)
+            val currentHost = currentUrl?.let(::httpsLoginHost)
+            if (currentUrl != null && currentUrl.port in setOf(-1, 443) &&
+                currentHost != null && currentHost in youtubeHosts) {
                 val session = webLoginSession(cookies.getCookie(YOUTUBE_ORIGIN))
                 if (session != null && controller.connectSession(session, onConnected = { dismiss() })) {
                     attempted = true
@@ -147,7 +144,7 @@ internal fun YouTubeLoginDialog(controller: HomeRecommendationsController, onDis
                             }
                             webViewClient = object : WebViewClient() {
                                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                                    val blocked = request.isForMainFrame && trustedLoginHost(request.url) == null
+                                    val blocked = request.isForMainFrame && httpsLoginHost(request.url) == null
                                     if (blocked) {
                                         report("blocked", request.url)
                                         pageError = "Переход Google не выполнен."
@@ -157,7 +154,7 @@ internal fun YouTubeLoginDialog(controller: HomeRecommendationsController, onDis
 
                                 override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
                                     val uri = Uri.parse(url)
-                                    val trusted = trustedLoginHost(uri)
+                                    val trusted = httpsLoginHost(uri)
                                     if (trusted == null) {
                                         report("blocked", uri)
                                         pageError = "Переход Google не выполнен."

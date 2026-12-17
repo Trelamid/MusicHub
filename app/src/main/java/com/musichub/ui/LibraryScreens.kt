@@ -67,6 +67,8 @@ fun SearchScreen(query: String, onQuery: (String) -> Unit, onSearch: () -> Unit,
             Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Найдите музыку или подключите рекомендации YouTube", style = MaterialTheme.typography.titleMedium,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     recommendations.accountFailure?.let {
                         Text(homeFailureMessage(it), color = MaterialTheme.colorScheme.error,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center)

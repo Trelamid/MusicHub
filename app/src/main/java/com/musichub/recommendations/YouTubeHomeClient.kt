@@ -20,7 +20,8 @@ import kotlin.coroutines.coroutineContext
 
 /** The supplied session is used only for read-only requests to www.youtube.com. */
 internal class YouTubeHomeClient(
-    private val onResponse: (String, Int, String?, Long, String) -> Unit = { _, _, _, _, _ -> }
+    private val onResponse: (String, Int, String?, Long, String) -> Unit = { _, _, _, _, _ -> },
+    private val onParseFailure: (String, String) -> Unit = { _, _ -> }
 ) {
     private val http = OkHttpClient.Builder()
         .cookieJar(CookieJar.NO_COOKIES)
@@ -35,7 +36,10 @@ internal class YouTubeHomeClient(
         val html = read(Request.Builder().url("$YOUTUBE_ORIGIN/").header("Accept", "text/html")
             .header("User-Agent", YOUTUBE_WEB_USER_AGENT).header("Cookie", cookie).build(), "html")
         coroutineContext.ensureActive()
-        val session = parseInnerTubeBootstrap(html)
+        val session = try { parseInnerTubeBootstrap(html) } catch (error: Exception) {
+            onParseFailure("bootstrap", error.javaClass.simpleName + ": " + (error.message ?: "no message"))
+            throw HomeException(HomeFailure.UNSUPPORTED)
+        }
         val request = Request.Builder().url("$YOUTUBE_ORIGIN/youtubei/v1/browse?prettyPrint=false")
             .header("User-Agent", YOUTUBE_WEB_USER_AGENT)
             .header("Accept", "application/json")
@@ -57,7 +61,10 @@ internal class YouTubeHomeClient(
         }
         val response = read(request.post(session.body.toRequestBody("application/json".toMediaType())).build(), "json")
         coroutineContext.ensureActive()
-        parseInnerTubeHome(response)
+        try { parseInnerTubeHome(response) } catch (error: Exception) {
+            onParseFailure("home", error.javaClass.simpleName + ": " + (error.message ?: "no message"))
+            throw HomeException(HomeFailure.UNSUPPORTED)
+        }
     } catch (error: CancellationException) {
         throw error
     } catch (error: HomeException) {

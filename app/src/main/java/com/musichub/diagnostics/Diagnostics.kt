@@ -13,7 +13,9 @@ import java.io.File
 import java.io.IOException
 
 class Diagnostics(private val context: Context) {
-    private val store = RollingLog(File(context.filesDir, "diagnostics"))
+    private val directory = File(context.filesDir, "diagnostics")
+    private val store = RollingLog(directory)
+    private val responseDump = File(directory, "youtube-home-last-response.txt")
     private val dispatcher = Dispatchers.IO.limitedParallelism(1)
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
 
@@ -30,6 +32,45 @@ class Diagnostics(private val context: Context) {
         }
     }
 
+    /** Stores bounded response material for debugging. Authentication secrets and account identifiers are redacted. */
+    fun logYouTubeResponse(stage: String, status: Int, contentType: String?, declaredBytes: Long, body: String) {
+        scope.launch {
+            try {
+                if (!directory.isDirectory && !directory.mkdirs() && !directory.isDirectory)
+                    throw IOException("Cannot create diagnostic directory")
+                val safeBody = redactResponse(body).take(512 * 1024)
+                val header = buildString {
+                    append("stage=").append(stage.take(32)).append('\n')
+                    append("httpStatus=").append(status).append('\n')
+                    append("contentType=").append((contentType ?: "unknown").take(160)).append('\n')
+                    append("declaredBytes=").append(declaredBytes).append('\n')
+                    append("capturedChars=").append(safeBody.length).append('\n')
+                    append("truncated=").append(body.length > safeBody.length).append("\n\n")
+                }
+                responseDump.writeText(header + safeBody, Charsets.UTF_8)
+            } catch (_: IOException) {
+                android.util.Log.w("MusicHub", "Cannot write YouTube response diagnostics")
+            } catch (_: SecurityException) {
+                android.util.Log.w("MusicHub", "Cannot access YouTube response diagnostics")
+            }
+        }
+    }
+
+    private fun redactResponse(value: String): String {
+        var text = value
+        val sensitive = listOf(
+            Regex("(?i)(\\"?(?:access_token|refresh_token|id_token|authorization|cookie|set-cookie|sapisid|login_info|__secure-[0-9]pap[iI]sid)\\"?\\s*[:=]\\s*\\")([^\\"]*)(\\")"),
+            Regex("(?i)(SAPISID|LOGIN_INFO|__Secure-[0-9]PAPISID)=([^;\\s\\\"']+)")
+        )
+        sensitive.forEach { pattern ->
+            text = pattern.replace(text) { match ->
+                if (match.groupValues.size >= 4) match.groupValues[1] + "[REDACTED]" + match.groupValues[3]
+                else match.groupValues[1] + "=[REDACTED]"
+            }
+        }
+        return text.replace(Regex("[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}", RegexOption.IGNORE_CASE), "[EMAIL_REDACTED]")
+    }
+
     suspend fun export(uri: Uri) = withContext(dispatcher) {
         val snapshot = store.snapshot()
         val output = context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("Cannot open export")
@@ -40,8 +81,15 @@ class Diagnostics(private val context: Context) {
         output.use {
             it.write(header.toByteArray(Charsets.UTF_8))
             it.write(snapshot)
+            if (responseDump.isFile) {
+                it.write("\n--- YOUTUBE HOME LAST RESPONSE (REDACTED) ---\n".toByteArray(Charsets.UTF_8))
+                it.write(responseDump.readBytes())
+            }
         }
     }
 
-    suspend fun clear() = withContext(dispatcher) { store.clear() }
+    suspend fun clear() = withContext(dispatcher) {
+        store.clear()
+        if (responseDump.exists() && !responseDump.delete()) throw IOException("Cannot clear response diagnostics")
+    }
 }

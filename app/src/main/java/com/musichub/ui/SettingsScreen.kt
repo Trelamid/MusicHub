@@ -47,9 +47,7 @@ fun SettingsScreen(settings: AppSettings, model: MusicViewModel, onLinkAccount: 
     val requestPermission = rememberNotificationPermission()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        SettingsGroup("Аккаунт YouTube") {
-            YouTubeAccountSettings(model.recommendations, onLinkAccount)
-        }
+        YouTubeAccountSettings(model.recommendations, onLinkAccount)
         SettingsGroup("Оформление") {
             AppTheme.entries.forEach { theme ->
                 val label = when (theme) {

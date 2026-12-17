@@ -1,12 +1,10 @@
 package com.musichub.recommendations
 
 import android.content.Context
-import android.net.Uri
 import android.os.SystemClock
 import com.musichub.core.HomeException
 import com.musichub.core.HomeFailure
 import com.musichub.core.Track
-import com.musichub.core.YOUTUBE_SESSION_MAX_BYTES
 import com.musichub.core.youtubeSessionHeader
 import com.musichub.diagnostics.Diagnostics
 import kotlinx.coroutines.CancellationException
@@ -24,8 +22,7 @@ data class HomeRecommendationsUi(
     val busy: Boolean = false,
     val tracks: List<Track> = emptyList(),
     val failure: HomeFailure? = null,
-    val accountFailure: HomeFailure? = null,
-    val accountNotice: String? = null
+    val accountFailure: HomeFailure? = null
 )
 
 /** All state and entry points are owned by the ViewModel/main dispatcher. */
@@ -37,10 +34,7 @@ class HomeRecommendationsController internal constructor(context: Context, priva
         diagnostics.log("youtube.home.response", mapOf("httpStatus" to status.toLong()))
     }
     private val oldAccount = app.getSharedPreferences("youtube-account", Context.MODE_PRIVATE)
-    private val _state = MutableStateFlow(HomeRecommendationsUi(linked = store.exists,
-        accountNotice = if (!store.exists && !oldAccount.getString("account", null).isNullOrBlank())
-            "Для рекомендаций YouTube необходимо отдельно подключить сессию. Прежний OAuth-доступ не подходит."
-        else null))
+    private val _state = MutableStateFlow(HomeRecommendationsUi(linked = store.exists))
     val state = _state.asStateFlow()
     private var request: Job? = null
     private var lastAttempt: Long? = null
@@ -83,19 +77,15 @@ class HomeRecommendationsController internal constructor(context: Context, priva
         }
     }
 
-    fun importSession(uri: Uri) {
+    fun connectSession(cookie: String, onConnected: () -> Unit): Boolean {
         val previous = _state.value
-        if (previous.busy) return
-        _state.value = previous.copy(busy = true, accountFailure = null, accountNotice = null)
+        if (previous.busy) return false
+        _state.value = previous.copy(busy = true, accountFailure = null)
         diagnostics.log("youtube.home.link.begin")
         scope.launch {
             try {
                 val tracks = withContext(Dispatchers.IO) {
-                    if (uri.scheme != "content") throw HomeException(HomeFailure.INVALID_SESSION)
-                    val bytes = app.contentResolver.openInputStream(uri)
-                        ?.readHomeBytes(YOUTUBE_SESSION_MAX_BYTES, HomeFailure.INVALID_SESSION)
-                        ?: throw HomeException(HomeFailure.INVALID_SESSION)
-                    val header = try { youtubeSessionHeader(bytes.toString(Charsets.UTF_8)) } finally { bytes.fill(0) }
+                    val header = youtubeSessionHeader(cookie)
                     val result = client.tracks(header)
                     ensureActive()
                     store.write(header)
@@ -112,8 +102,11 @@ class HomeRecommendationsController internal constructor(context: Context, priva
                 val problem = failure(error)
                 diagnostics.log("youtube.home.link.failed", labels = mapOf("failure" to problem.name))
                 _state.value = previous.copy(busy = false, accountFailure = problem)
+                return@launch
             }
+            onConnected()
         }
+        return true
     }
 
     fun unlink() {

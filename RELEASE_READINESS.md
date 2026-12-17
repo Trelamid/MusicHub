@@ -4,8 +4,8 @@
 
 - Source changes: replace liked-video OAuth with isolated signed-in WEB InnerTube home browsing. The existing encrypted local session store and ordered home parser are reused. Request configuration is taken from the ordinary YouTube web bootstrap; no anonymous or liked-video fallback.
 - Added Android protocol fixtures for WEB bootstrap, signed request construction, signed-out rejection and ordered home response parsing. These are authored tests; no Android SDK or authenticated YouTube session is available in this environment, so neither Android tests nor live feed have been run.
-- Device acceptance: upgrade from v0.2.16 with the same signing key; verify existing library and playback; open empty search, explicitly import the user's own session, compare returned regular video cards with YouTube home (feed may change between requests), refresh, restart, reject expired/signed-out sessions, replace/unlink, check diagnostic export for absence of credentials. Verify regular search and offline playback. The previous Google OAuth grant is independent and may be revoked separately in Google settings.
-- No release or merge to master.
+- Device acceptance: upgrade from v0.2.16 with the same signing key; verify existing library and playback; open empty search, tap the connection button, sign in on the official embedded YouTube page, verify automatic connection and temporary browser-data cleanup, compare returned regular video cards with YouTube home (feed may change between requests), refresh, restart, reject expired/signed-out sessions, replace/unlink, check diagnostic export for absence of credentials. Verify regular search and offline playback. The previous Google OAuth grant is independent and may be revoked separately in Google settings.
+- WebView integration and compact UI: authored navigation allowlist and session-format instrumentation tests; Android compilation and real sign-in are unverified. Google may reject embedded sign-in. Test success, cancellation, retry, restart, and replacement/unlink on a real device. No release or merge to master.
 
 ## Previous baseline — 0.2.16
 

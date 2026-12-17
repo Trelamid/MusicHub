@@ -67,25 +67,12 @@ fun SearchScreen(query: String, onQuery: (String) -> Unit, onSearch: () -> Unit,
             Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    HubIcon(R.drawable.ic_search, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
-                    Text("Найдите музыку или привяжите аккаунт", style = MaterialTheme.typography.titleMedium,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                    Text("Введите название трека или исполнителя.", style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                    Text("После подключения появятся персональные рекомендации обычного YouTube.",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     recommendations.accountFailure?.let {
                         Text(homeFailureMessage(it), color = MaterialTheme.colorScheme.error,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     }
-                    recommendations.accountNotice?.let {
-                        Text(it, style = MaterialTheme.typography.bodySmall,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                    }
                     if (recommendations.busy) CircularProgressIndicator()
-                    Button(onClick = onLinkAccount, enabled = !recommendations.busy) { Text("Подключить YouTube") }
+                    Button(onClick = onLinkAccount, enabled = !recommendations.busy) { Text("Подключить рекомендации YouTube") }
                 }
             }
         }
@@ -137,11 +124,7 @@ private fun HomeRecommendationList(state: HomeRecommendationsUi, saved: Map<Stri
                     Column(horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(homeFailureMessage(failure), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                        state.accountNotice?.let {
-                            Text(it, style = MaterialTheme.typography.bodySmall,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                        }
-                        Button(onClick = onLinkAccount, enabled = !state.busy) { Text("Подключить сессию заново") }
+                        Button(onClick = onLinkAccount, enabled = !state.busy) { Text("Подключить заново") }
                     }
                 }
             } else EmptyState("Видео недоступны", homeFailureMessage(failure), R.drawable.ic_search, onRefresh)

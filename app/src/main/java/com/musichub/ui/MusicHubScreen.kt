@@ -34,7 +34,6 @@ fun MusicHubScreen(controller: MediaController?, connectionFailed: Boolean, mode
     val saved = savedRows.orEmpty()
     val search by model.search.collectAsStateWithLifecycle()
     val recommendations by model.recommendations.state.collectAsStateWithLifecycle()
-    val linkAccount = rememberYouTubeAccountLink(model.recommendations)
     val settings by model.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
     val message by model.message.collectAsStateWithLifecycle()
     val sharedTrack by model.sharedTrack.collectAsStateWithLifecycle()
@@ -112,6 +111,7 @@ fun MusicHubScreen(controller: MediaController?, connectionFailed: Boolean, mode
     }
 
     HubTheme(settings.theme) {
+        val linkAccount = rememberYouTubeAccountLink(model.recommendations)
         Scaffold(
             containerColor = Color.Transparent,
             contentColor = MaterialTheme.colorScheme.onBackground,

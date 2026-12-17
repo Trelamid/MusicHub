@@ -107,7 +107,8 @@ internal fun YouTubeLoginDialog(controller: HomeRecommendationsController, onDis
                             settings.javaScriptCanOpenWindowsAutomatically = false
                             settings.setSupportMultipleWindows(false)
                             cookies.setAcceptCookie(true)
-                            cookies.setAcceptThirdPartyCookies(this, false)
+                            // Account sign-in may need cross-site cookies during provider redirects.
+                            cookies.setAcceptThirdPartyCookies(this, true)
                             webViewClient = object : WebViewClient() {
                                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                                     request.isForMainFrame && trustedLoginHost(request.url) == null

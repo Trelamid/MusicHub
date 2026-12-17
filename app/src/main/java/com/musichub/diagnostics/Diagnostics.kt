@@ -15,7 +15,7 @@ import java.io.IOException
 class Diagnostics(private val context: Context) {
     private val directory = File(context.filesDir, "diagnostics")
     private val store = RollingLog(directory)
-    private val responseDump = File(directory, "youtube-home-last-response.txt")
+    private val responseDumps = mapOf("html" to File(directory, "youtube-home-html.txt"), "json" to File(directory, "youtube-home-json.txt"))
     private val dispatcher = Dispatchers.IO.limitedParallelism(1)
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
 
@@ -47,7 +47,8 @@ class Diagnostics(private val context: Context) {
                     append("capturedChars=").append(safeBody.length).append('\n')
                     append("truncated=").append(body.length > safeBody.length).append("\n\n")
                 }
-                responseDump.writeText(header + safeBody, Charsets.UTF_8)
+                val target = responseDumps[stage] ?: File(directory, "youtube-home-other.txt")
+                target.writeText(header + safeBody, Charsets.UTF_8)
             } catch (_: IOException) {
                 android.util.Log.w("MusicHub", "Cannot write YouTube response diagnostics")
             } catch (_: SecurityException) {
@@ -90,6 +91,8 @@ class Diagnostics(private val context: Context) {
 
     suspend fun clear() = withContext(dispatcher) {
         store.clear()
-        if (responseDump.exists() && !responseDump.delete()) throw IOException("Cannot clear response diagnostics")
+        (responseDumps.values + File(directory, "youtube-home-other.txt")).forEach { file ->
+            if (file.exists() && !file.delete()) throw IOException("Cannot clear response diagnostics")
+        }
     }
 }

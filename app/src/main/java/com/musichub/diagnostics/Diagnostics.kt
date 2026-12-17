@@ -38,14 +38,15 @@ class Diagnostics(private val context: Context) {
             try {
                 if (!directory.isDirectory && !directory.mkdirs() && !directory.isDirectory)
                     throw IOException("Cannot create diagnostic directory")
-                val safeBody = redactResponse(body).take(6 * 1024 * 1024)
+                val redacted = redactResponse(body)
+                val safeBody = redacted.take(6 * 1024 * 1024)
                 val header = buildString {
                     append("stage=").append(stage.take(32)).append('\n')
                     append("httpStatus=").append(status).append('\n')
                     append("contentType=").append((contentType ?: "unknown").take(160)).append('\n')
                     append("declaredBytes=").append(declaredBytes).append('\n')
                     append("capturedChars=").append(safeBody.length).append('\n')
-                    append("truncated=").append(body.length > safeBody.length).append("\n\n")
+                    append("truncated=").append(redacted.length > safeBody.length).append("\n\n")
                 }
                 val target = responseDumps[stage] ?: File(directory, "youtube-home-other.txt")
                 target.writeText(header + safeBody, Charsets.UTF_8)
@@ -58,18 +59,13 @@ class Diagnostics(private val context: Context) {
     }
 
     private fun redactResponse(value: String): String {
-        var text = value
-        val sensitive = listOf(
-            Regex("(?i)(\\"?(?:access_token|refresh_token|id_token|authorization|cookie|set-cookie|sapisid|login_info|__secure-[0-9]pap[iI]sid)\\"?\\s*[:=]\\s*\\")([^\\"]*)(\\")"),
-            Regex("(?i)(SAPISID|LOGIN_INFO|__Secure-[0-9]PAPISID)=([^;\\s\\\"']+)")
-        )
-        sensitive.forEach { pattern ->
-            text = pattern.replace(text) { match ->
-                if (match.groupValues.size >= 4) match.groupValues[1] + "[REDACTED]" + match.groupValues[3]
-                else match.groupValues[1] + "=[REDACTED]"
-            }
-        }
-        return text.replace(Regex("[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}", RegexOption.IGNORE_CASE), "[EMAIL_REDACTED]")
+        val keyValue = Regex("""(?i)("?(?:access_token|refresh_token|id_token|identityToken|authorization|cookie|set-cookie|sapisid|login_info|__secure-[0-9]papisid|xsrf_token|csrf_token|sessionToken|DATASYNC_ID|DELEGATED_SESSION_ID|visitorData|VISITOR_DATA)"?\s*[:=]\s*")([^"]*)(")""")
+        val cookieValue = Regex("""(?i)(SAPISID|LOGIN_INFO|__Secure-[0-9]PAPISID)=([^;\s"']+)""")
+        return keyValue.replace(value) { match ->
+            match.groupValues[1] + "[REDACTED]" + match.groupValues[3]
+        }.let { text ->
+            cookieValue.replace(text) { match -> match.groupValues[1] + "=[REDACTED]" }
+        }.replace(Regex("""[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}""", RegexOption.IGNORE_CASE), "[EMAIL_REDACTED]")
     }
 
     suspend fun export(uri: Uri) = withContext(dispatcher) {
@@ -82,16 +78,18 @@ class Diagnostics(private val context: Context) {
         output.use {
             it.write(header.toByteArray(Charsets.UTF_8))
             it.write(snapshot)
-            if (responseDump.isFile) {
-                it.write("\n--- YOUTUBE HOME LAST RESPONSE (REDACTED) ---\n".toByteArray(Charsets.UTF_8))
-                it.write(responseDump.readBytes())
+            (responseDumps + ("other" to File(directory, "youtube-home-other.txt"))).forEach { (stage, file) ->
+                if (file.isFile) {
+                    it.write("\n--- YOUTUBE HOME ${stage.uppercase()} RESPONSE (REDACTED) ---\n".toByteArray(Charsets.UTF_8))
+                    it.write(file.readBytes())
+                }
             }
         }
     }
 
     suspend fun clear() = withContext(dispatcher) {
         store.clear()
-        (responseDumps.values + File(directory, "youtube-home-other.txt")).forEach { file ->
+        (responseDumps.values + File(directory, "youtube-home-other.txt") + File(directory, "youtube-home-last-response.txt")).forEach { file ->
             if (file.exists() && !file.delete()) throw IOException("Cannot clear response diagnostics")
         }
     }

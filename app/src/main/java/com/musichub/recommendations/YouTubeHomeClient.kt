@@ -37,7 +37,8 @@ internal class YouTubeHomeClient(
             .header("User-Agent", YOUTUBE_WEB_USER_AGENT).header("Cookie", cookie).build(), "html")
         coroutineContext.ensureActive()
         val session = try { parseInnerTubeBootstrap(html) } catch (error: Exception) {
-            onParseFailure("bootstrap", error.javaClass.simpleName + ": " + (error.message ?: "no message"))
+            onParseFailure("bootstrap", error.javaClass.simpleName + (if (error is HomeException) ": " + error.failure.name else ""))
+            if (error is CancellationException || error is HomeException) throw error
             throw HomeException(HomeFailure.UNSUPPORTED)
         }
         val request = Request.Builder().url("$YOUTUBE_ORIGIN/youtubei/v1/browse?prettyPrint=false")
@@ -62,7 +63,8 @@ internal class YouTubeHomeClient(
         val response = read(request.post(session.body.toRequestBody("application/json".toMediaType())).build(), "json")
         coroutineContext.ensureActive()
         try { parseInnerTubeHome(response) } catch (error: Exception) {
-            onParseFailure("home", error.javaClass.simpleName + ": " + (error.message ?: "no message"))
+            onParseFailure("home", error.javaClass.simpleName + (if (error is HomeException) ": " + error.failure.name else ""))
+            if (error is CancellationException || error is HomeException) throw error
             throw HomeException(HomeFailure.UNSUPPORTED)
         }
     } catch (error: CancellationException) {

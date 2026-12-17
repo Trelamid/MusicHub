@@ -76,10 +76,19 @@ private fun Any?.label(): String {
         ?: objectValue["runs"].arr().joinToString("") { it.obj()["text"] as? String ?: "" }).trim()
 }
 
-fun youtubeHomeTracks(data: Map<*, *>, configLogin: Boolean?): List<Track> {
-    val loggedOut = data.at("responseContext", "mainAppWebResponseContext", "loggedOut") as? Boolean
-    if (configLogin == false || loggedOut == true || (configLogin != true && loggedOut != false))
-        throw HomeException(HomeFailure.SESSION_REJECTED)
+/** The opaque cursor belongs to this authenticated feed and must not be logged. */
+data class HomeContinuation(val token: String, val clickTrackingParams: String?, val targetId: String?) {
+    override fun toString() = "HomeContinuation"
+}
+
+data class HomeFeedPage(val tracks: List<Track>, val continuation: HomeContinuation?)
+
+/** Legacy single-response callers retain their existing limit. The scrollable feed uses all items. */
+fun youtubeHomeTracks(data: Map<*, *>, configLogin: Boolean?): List<Track> =
+    youtubeHomePage(data, configLogin).tracks.take(YOUTUBE_HOME_LIMIT)
+
+fun youtubeHomePage(data: Map<*, *>, configLogin: Boolean?): HomeFeedPage {
+    checkHomeLogin(data, configLogin)
     val tabs = data.at("contents", "twoColumnBrowseResultsRenderer", "tabs").arr()
     val home = tabs.map { it.obj()["tabRenderer"].obj() }.firstOrNull { tab ->
         tab["tabIdentifier"] == "FEwhat_to_watch" ||
@@ -87,12 +96,49 @@ fun youtubeHomeTracks(data: Map<*, *>, configLogin: Boolean?): List<Track> {
     } ?: tabs.map { it.obj()["tabRenderer"].obj() }.singleOrNull {
         it["selected"] == true && it["tabIdentifier"] == null &&
             it.at("endpoint", "browseEndpoint", "browseId") == null
-    }
-        ?: throw HomeException(HomeFailure.UNSUPPORTED)
+    } ?: throw HomeException(HomeFailure.UNSUPPORTED)
     val grid = home.at("content", "richGridRenderer") as? Map<*, *>
         ?: throw HomeException(HomeFailure.UNSUPPORTED)
     val items = grid["contents"] as? List<*> ?: throw HomeException(HomeFailure.UNSUPPORTED)
-    return items.asSequence().mapNotNull { item ->
+    return parseHomeItems(items, grid["targetId"] as? String, grid)
+}
+
+/** Only accept continuation items for the home grid, never a shelf or an unrelated browse target. */
+fun youtubeHomeContinuation(data: Map<*, *>, previous: HomeContinuation): HomeFeedPage {
+    // A continuation is sent only after the initial page explicitly confirmed authentication.
+    checkHomeLogin(data, true)
+    val expected = previous.targetId ?: "browse-feedFEwhat_to_watch"
+    val actions = data["onResponseReceivedActions"].arr() + data["onResponseReceivedEndpoints"].arr() +
+        data["onResponseReceivedCommands"].arr()
+    val matching = actions.flatMap { action ->
+        listOfNotNull(action.obj()["appendContinuationItemsAction"] as? Map<*, *>,
+            action.obj()["reloadContinuationItemsCommand"] as? Map<*, *>)
+    }.filter { command ->
+        val target = command["targetId"] as? String
+        target == expected || target == null
+    }
+    if (matching.isNotEmpty()) {
+        val items = matching.flatMap { command ->
+            command["continuationItems"] as? List<*> ?: throw HomeException(HomeFailure.UNSUPPORTED)
+        }
+        return parseHomeItems(items, expected)
+    }
+    val grid = data.at("continuationContents", "richGridContinuation") as? Map<*, *>
+        ?: throw HomeException(HomeFailure.UNSUPPORTED)
+    val target = grid["targetId"] as? String
+    if (target != null && target != expected) throw HomeException(HomeFailure.UNSUPPORTED)
+    val items = grid["contents"] as? List<*> ?: throw HomeException(HomeFailure.UNSUPPORTED)
+    return parseHomeItems(items, target ?: expected, grid)
+}
+
+private fun checkHomeLogin(data: Map<*, *>, configLogin: Boolean?) {
+    val loggedOut = data.at("responseContext", "mainAppWebResponseContext", "loggedOut") as? Boolean
+    if (configLogin == false || loggedOut == true || (configLogin != true && loggedOut != false))
+        throw HomeException(HomeFailure.SESSION_REJECTED)
+}
+
+private fun parseHomeItems(items: List<*>, targetId: String?, grid: Map<*, *> = emptyMap<String, Any>()): HomeFeedPage {
+    val tracks = items.asSequence().mapNotNull { item ->
         // Only top-level recommended videos, not advertisements, shelves, Shorts or playlists.
         val content = item.obj().at("richItemRenderer", "content").obj()
         when {
@@ -100,8 +146,31 @@ fun youtubeHomeTracks(data: Map<*, *>, configLogin: Boolean?): List<Track> {
             content.containsKey("lockupViewModel") -> lockupHomeTrack(content["lockupViewModel"].obj())
             else -> null
         }
-    }.distinctBy(Track::id).take(YOUTUBE_HOME_LIMIT).toList()
+    }.distinctBy(Track::id).toList()
+    val nextCursor = items.asReversed().firstNotNullOfOrNull { item ->
+        val renderer = item.obj()["continuationItemRenderer"].obj()
+        val endpoint = (renderer["continuationEndpoint"] ?: renderer.at("button", "buttonRenderer", "command")).obj()
+        val apiUrl = endpoint.at("commandMetadata", "webCommandMetadata", "apiUrl")
+        val request = endpoint.at("continuationCommand", "request")
+        if ((apiUrl != null && apiUrl != "/youtubei/v1/browse") ||
+            (request != null && request != "CONTINUATION_REQUEST_TYPE_BROWSE")) null
+        else cursor(endpoint.at("continuationCommand", "token"), endpoint["clickTrackingParams"], targetId)
+    } ?: grid["continuations"].arr().firstNotNullOfOrNull { item ->
+        val next = item.obj()["nextContinuationData"].obj()
+        cursor(next["continuation"], next["clickTrackingParams"], targetId)
+    }
+    return HomeFeedPage(tracks, nextCursor)
 }
+
+private fun cursor(token: Any?, tracking: Any?, targetId: String?): HomeContinuation? {
+    val value = (token as? String)?.takeIf { it.length in 1..65536 && it.none(Char::isWhitespace) } ?: return null
+    val click = (tracking as? String)?.takeIf { it.length in 1..8192 && it.none(Char::isWhitespace) }
+    return HomeContinuation(value, click, targetId)
+}
+
+/** Keep the original order across responses and skip IDs already present in the feed. */
+fun appendHomeTracks(existing: List<Track>, added: List<Track>): List<Track> =
+    (existing + added).distinctBy(Track::id)
 
 private fun legacyHomeTrack(video: Map<*, *>): Track? {
     if (video.containsKey("upcomingEventData") || video.at("navigationEndpoint", "reelWatchEndpoint") != null ||

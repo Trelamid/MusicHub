@@ -15,8 +15,8 @@ android {
         applicationId = "com.musichub"
         minSdk = 26
         targetSdk = 36
-        versionCode = 21
-        versionName = "0.2.16"
+        versionCode = 22
+        versionName = "0.2.17"
         buildConfigField("String", "MUSICHUB_LINK_HOST", "\"$linkHost\"")
         manifestPlaceholders["musicHubLinkHost"] = linkHost
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -37,7 +37,6 @@ dependencies {
     implementation(project(":core"))
     implementation(project(":extractor"))
     implementation("androidx.activity:activity-compose:1.13.0")
-    implementation("com.google.android.gms:play-services-auth:21.6.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0")
     implementation("androidx.compose.material3:material3:1.4.0")

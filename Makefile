@@ -1,4 +1,9 @@
 .DEFAULT_GOAL := run
+ifneq ($(filter release,$(MAKECMDGOALS)),)
+install: export APK ?= app/build/outputs/signed/MusicHub.apk
+install: release
+endif
+
 .NOTPARALLEL:
 .PHONY: plan setup build release test check run install device-test live-test tools-test publish
 

@@ -56,6 +56,61 @@ class HomeRecommendationsTest {
         val items = (0..100).map { legacy(id = it.toString().padStart(11, 'a')) }
         assertEquals(YOUTUBE_HOME_LIMIT, youtubeHomeTracks(page(items), true).size)
     }
+    private fun continuation(token: String, api: String = "/youtubei/v1/browse") = mapOf(
+        "continuationItemRenderer" to mapOf("trigger" to "CONTINUATION_TRIGGER_ON_ITEM_SHOWN",
+            "continuationEndpoint" to mapOf("clickTrackingParams" to "click",
+                "commandMetadata" to mapOf("webCommandMetadata" to mapOf("apiUrl" to api)),
+                "continuationCommand" to mapOf("token" to token, "request" to "CONTINUATION_REQUEST_TYPE_BROWSE"))))
+
+    private fun continuationPage(items: List<Any>, target: String = "browse-feedFEwhat_to_watch", loggedOut: Boolean = false) =
+        mapOf("responseContext" to mapOf("mainAppWebResponseContext" to mapOf("loggedOut" to loggedOut)),
+            "onResponseReceivedActions" to listOf(mapOf("appendContinuationItemsAction" to
+                mapOf("targetId" to target, "continuationItems" to items))))
+
+    @Test fun followsHomeCursorAndAppendsUniqueVideosInOrder() {
+        val first = youtubeHomePage(page(listOf(legacy(), continuation("page-two"))), null)
+        val next = checkNotNull(first.continuation)
+        assertEquals("page-two", next.token)
+        assertEquals("click", next.clickTrackingParams)
+        val second = youtubeHomeContinuation(continuationPage(listOf(legacy(), lockup(), continuation("page-three"))), next)
+        assertEquals("page-three", second.continuation?.token)
+        assertEquals(listOf("abcdefghijk", "lmnopqrstuv"), appendHomeTracks(first.tracks, second.tracks).map(Track::id))
+        val last = youtubeHomeContinuation(continuationPage(listOf(lockup())), checkNotNull(second.continuation))
+        assertNull(last.continuation)
+        assertEquals(listOf("abcdefghijk", "lmnopqrstuv"), appendHomeTracks(appendHomeTracks(first.tracks, second.tracks), last.tracks).map(Track::id))
+        assertTrue(!next.toString().contains("page-two"))
+    }
+
+    @Test fun rejectsUnrelatedAndAnonymousContinuation() {
+        val cursor = HomeContinuation("page-two", null, "browse-feedFEwhat_to_watch")
+        assertEquals(HomeFailure.UNSUPPORTED, assertFailsWith<HomeException> {
+            youtubeHomeContinuation(continuationPage(listOf(legacy()), target = "another-feed"), cursor)
+        }.failure)
+        assertEquals(HomeFailure.SESSION_REJECTED, assertFailsWith<HomeException> {
+            youtubeHomeContinuation(continuationPage(listOf(legacy()), loggedOut = true), cursor)
+        }.failure)
+        assertNull(youtubeHomePage(page(listOf(legacy(), continuation("invalid", "/youtubei/v1/next"))), true).continuation)
+    }
+
+    @Test fun allowsMoreThanFiftyItemsAndEmptyPageWithCursor() {
+        val items = (0..65).map { legacy(id = it.toString().padStart(11, 'a')) }
+        val first = youtubeHomePage(page(items + continuation("next")), true)
+        assertEquals(66, first.tracks.size)
+        val empty = youtubeHomeContinuation(continuationPage(listOf(continuation("another"))),
+            checkNotNull(first.continuation))
+        assertTrue(empty.tracks.isEmpty())
+        assertEquals("another", empty.continuation?.token)
+    }
+
+    @Test fun readsLegacyRichGridContinuation() {
+        val response = mapOf("continuationContents" to mapOf("richGridContinuation" to mapOf(
+            "contents" to listOf(legacy()), "continuations" to listOf(mapOf(
+                "nextContinuationData" to mapOf("continuation" to "legacy-next", "clickTrackingParams" to "click"))))))
+        val page = youtubeHomeContinuation(response, HomeContinuation("initial", null, null))
+        assertEquals(1, page.tracks.size)
+        assertEquals("legacy-next", page.continuation?.token)
+    }
+
     @Test fun readsBalancedObjectsAndRejectsTruncatedPage() {
         val data = """{"title":"a } \" { b","nested":{"yes":true}}"""
         assertEquals(data, youtubeHomeJson("<script>var ytInitialData = $data;</script>"))

@@ -3,12 +3,16 @@ package com.musichub.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +38,8 @@ import com.musichub.core.formatTime
 import com.musichub.core.nearbyPageIndices
 import com.musichub.data.SavedTrack
 import com.musichub.recommendations.HomeRecommendationsUi
+import com.musichub.core.HomeFailure
+import kotlinx.coroutines.flow.first
 
 @Composable
 fun SearchScreen(query: String, onQuery: (String) -> Unit, onSearch: () -> Unit,
@@ -41,6 +47,7 @@ fun SearchScreen(query: String, onQuery: (String) -> Unit, onSearch: () -> Unit,
                  animatePlayback: Boolean, enabled: Boolean, order: TrackSort,
                  onSort: (TrackSort) -> Unit, onPage: (Int) -> Unit,
                  recommendations: HomeRecommendationsUi, onRefreshRecommendations: () -> Unit,
+                 recommendationsVisible: Boolean, onLoadMoreRecommendations: (Boolean) -> Unit,
                  onLinkAccount: () -> Unit,
                  onPlay: (List<Track>, Int) -> Unit) {
     val focus = LocalFocusManager.current
@@ -62,30 +69,19 @@ fun SearchScreen(query: String, onQuery: (String) -> Unit, onSearch: () -> Unit,
     if (query.isBlank()) {
         if (recommendations.linked) {
             HomeRecommendationList(recommendations, saved, currentId, animatePlayback, enabled,
-                onRefreshRecommendations, onLinkAccount, onPlay)
+                onRefreshRecommendations, recommendationsVisible, onLoadMoreRecommendations, onLinkAccount, onPlay)
         } else {
             Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    HubIcon(R.drawable.ic_search, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
-                    Text("Найдите музыку или привяжите аккаунт", style = MaterialTheme.typography.titleMedium,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                    Text("Введите название трека или исполнителя.", style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                    Text("После подключения будут доступны понравившиеся видео YouTube.",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Text("Найдите музыку или подключите рекомендации YouTube", style = MaterialTheme.typography.titleMedium,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     recommendations.accountFailure?.let {
                         Text(homeFailureMessage(it), color = MaterialTheme.colorScheme.error,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     }
-                    recommendations.accountNotice?.let {
-                        Text(it, style = MaterialTheme.typography.bodySmall,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                    }
                     if (recommendations.busy) CircularProgressIndicator()
-                    Button(onClick = onLinkAccount, enabled = !recommendations.busy) { Text("Привязать аккаунт") }
+                    Button(onClick = onLinkAccount, enabled = !recommendations.busy) { Text("Подключить рекомендации YouTube") }
                 }
             }
         }
@@ -119,10 +115,11 @@ fun SearchScreen(query: String, onQuery: (String) -> Unit, onSearch: () -> Unit,
 @Composable
 private fun HomeRecommendationList(state: HomeRecommendationsUi, saved: Map<String, SavedTrack>,
                                    currentId: String?, animatePlayback: Boolean, enabled: Boolean,
-                                   onRefresh: () -> Unit, onLinkAccount: () -> Unit, onPlay: (List<Track>, Int) -> Unit) {
+                                   onRefresh: () -> Unit, visible: Boolean, onLoadMore: (Boolean) -> Unit,
+                                   onLinkAccount: () -> Unit, onPlay: (List<Track>, Int) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp),
         horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Text("Понравившиеся видео YouTube", Modifier.weight(1f),
+        Text("Рекомендации YouTube", Modifier.weight(1f),
             style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         TextButton(onClick = onRefresh, enabled = !state.busy) { Text("Обновить") }
     }
@@ -137,24 +134,55 @@ private fun HomeRecommendationList(state: HomeRecommendationsUi, saved: Map<Stri
                     Column(horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(homeFailureMessage(failure), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                        state.accountNotice?.let {
-                            Text(it, style = MaterialTheme.typography.bodySmall,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                        }
-                        Button(onClick = onLinkAccount, enabled = !state.busy) { Text("Переподключить аккаунт") }
+                        Button(onClick = onLinkAccount, enabled = !state.busy) { Text("Подключить заново") }
                     }
                 }
             } else EmptyState("Видео недоступны", homeFailureMessage(failure), R.drawable.ic_search, onRefresh)
         }
-        state.tracks.isEmpty() -> EmptyState("Нет понравившихся видео", "YouTube не вернул подходящих публичных видео.",
+        state.tracks.isEmpty() && !state.hasMore && state.moreFailure == null -> EmptyState("Нет рекомендаций", "YouTube не вернул подходящих видео.",
             R.drawable.ic_search, onRefresh)
         else -> {
             if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            key("youtube-home") {
-                TrackList(state.tracks, saved, currentId, animatePlayback, enabled, false) {
+            key("youtube-home", state.feedVersion) {
+                val listState = rememberLazyListState()
+                val count = state.tracks.size
+                val canLoad = visible && state.hasMore && !state.busy && !state.loadingMore && state.moreFailure == null
+                LaunchedEffect(listState, count, canLoad) {
+                    if (canLoad) {
+                        snapshotFlow {
+                            val layout = listState.layoutInfo
+                            val last = layout.visibleItemsInfo.lastOrNull()?.index ?: -1
+                            layout.totalItemsCount > 0 && last >= (count - 5).coerceAtLeast(0)
+                        }.first { it }
+                        onLoadMore(false)
+                    }
+                }
+                TrackList(state.tracks, saved, currentId, animatePlayback, enabled, false,
+                    listState = listState, footer = if (state.hasMore || state.loadingMore || state.moreFailure != null) {
+                        { HomeContinuationFooter(state, onLoadMore, onLinkAccount) }
+                    } else null) {
                     onPlay(state.tracks, it)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun HomeContinuationFooter(state: HomeRecommendationsUi, onLoadMore: (Boolean) -> Unit,
+                                   onLinkAccount: () -> Unit) {
+    Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 8.dp),
+        contentAlignment = Alignment.Center) {
+        when {
+            state.loadingMore -> CircularProgressIndicator(Modifier.size(26.dp), strokeWidth = 2.dp)
+            state.moreFailure != null -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(homeFailureMessage(state.moreFailure), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (state.moreFailure == HomeFailure.SESSION_REJECTED)
+                    TextButton(onClick = onLinkAccount) { Text("Подключить заново") }
+                else TextButton(onClick = { onLoadMore(true) }) { Text("Повторить") }
+            }
+            else -> Unit
         }
     }
 }
@@ -246,9 +274,10 @@ private fun sortLabel(order: TrackSort, search: Boolean): String = when (order) 
 @Composable
 private fun TrackList(tracks: List<Track>, saved: Map<String, SavedTrack>, currentId: String?,
                       animatePlayback: Boolean, enabled: Boolean, showSize: Boolean,
-                      modifier: Modifier = Modifier.fillMaxSize(), footer: (@Composable () -> Unit)? = null,
+                      modifier: Modifier = Modifier.fillMaxSize(), listState: LazyListState = rememberLazyListState(),
+                      footer: (@Composable () -> Unit)? = null,
                       onPlay: (Int) -> Unit) {
-    LazyColumn(modifier, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+    LazyColumn(modifier, state = listState, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         itemsIndexed(tracks, key = { _, track -> track.id }) { index, track ->
             val local = saved[track.id]

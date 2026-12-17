@@ -248,6 +248,31 @@ def generate(args):
     print("Generated update.json and " + str(len(patches)) + " smaller patch(es).")
 
 
+def release_notes(changelog, version):
+    """Read the exact version section, including headings with a qualifier."""
+    version_key(version)
+    lines = changelog.splitlines()
+    heading = re.compile(r"^##[ \t]+Version[ \t]+(\S+)(?:[ \t]+.*)?$")
+    start = None
+    for i, line in enumerate(lines):
+        match = heading.fullmatch(line)
+        if match is None:
+            continue
+        if start is not None:
+            end = i
+            break
+        if match[1] == version:
+            start = i + 1
+    else:
+        end = len(lines)
+    if start is None:
+        raise ValueError("CHANGELOG.md has no section for version " + version)
+    notes = "\n".join(lines[start:end]).strip()
+    if not notes:
+        raise ValueError("CHANGELOG.md has empty release notes for version " + version)
+    return notes
+
+
 def publish(args):
     out = args.out
     meta_path = out / "update.json"
@@ -281,7 +306,7 @@ def publish(args):
         if len(data) != asset["size"] or sha(data) != asset["sha256"]:
             raise ValueError("Release asset mismatch: " + name)
         paths.append(path)
-    notes = Path("CHANGELOG.md").read_text(encoding="utf-8").split("## Version " + version + "\n", 1)[1].split("\n## Version ", 1)[0].strip()
+    notes = release_notes(Path("CHANGELOG.md").read_text(encoding="utf-8"), version)
     subprocess.run(["gh", "release", "create", "v" + version, *map(str, paths), "--repo", REPO,
                     "--target", head, "--title", "MusicHub v" + version, "--latest", "--notes", notes], check=True)
     print("Published https://github.com/" + REPO + "/releases/tag/v" + version)

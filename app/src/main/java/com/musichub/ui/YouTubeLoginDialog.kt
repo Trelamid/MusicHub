@@ -186,7 +186,7 @@ internal fun YouTubeLoginDialog(controller: HomeRecommendationsController, onDis
                             browser = this
                             // Start with a fresh app-local WebView session for account selection.
                             cookies.removeAllCookies {
-                                if (browser === this) loadUrl(YOUTUBE_ORIGIN)
+                                if (browser === this) loadUrl("$YOUTUBE_ORIGIN/signin?next=%2F")
                             }
                         }
                     },

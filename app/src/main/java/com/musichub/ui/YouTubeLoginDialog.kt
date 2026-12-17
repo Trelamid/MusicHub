@@ -2,6 +2,9 @@ package com.musichub.ui
 
 import android.net.Uri
 import android.webkit.CookieManager
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceResponse
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebStorage
@@ -28,7 +31,7 @@ import kotlinx.coroutines.delay
 private val youtubeHosts = setOf("www.youtube.com", "m.youtube.com", "youtube.com")
 private val loginHosts = youtubeHosts + setOf(
     "accounts.google.com", "accounts.youtube.com", "consent.google.com", "consent.youtube.com",
-    "myaccount.google.com"
+    "myaccount.google.com", "www.google.com", "gds.google.com"
 )
 
 internal fun trustedLoginHost(url: Uri): String? {
@@ -52,6 +55,21 @@ internal fun YouTubeLoginDialog(controller: HomeRecommendationsController, onDis
     var browser by remember { mutableStateOf<WebView?>(null) }
     var host by remember { mutableStateOf("www.youtube.com") }
     var attempted by remember { mutableStateOf(false) }
+    var pageError by remember { mutableStateOf<String?>(null) }
+    var progress by remember { mutableIntStateOf(0) }
+    val reportedResourceErrors = remember { mutableSetOf<String>() }
+
+    fun report(event: String, url: Uri, code: Int? = null, mainFrame: Boolean = true) {
+        // Only provider hostnames and numeric codes; never full URLs, page data or credentials.
+        val domain = url.host?.lowercase()?.takeIf {
+            it.length <= 80 && (it == "google.com" || it.endsWith(".google.com") ||
+                it == "youtube.com" || it.endsWith(".youtube.com")) &&
+                it.all { char -> char in 'a'..'z' || char in '0'..'9' || char == '.' || char == '-' }
+        } ?: "other"
+        val key = "$event:$domain:$code"
+        if (!mainFrame && (reportedResourceErrors.size >= 24 || !reportedResourceErrors.add(key))) return
+        controller.logWebLogin(event, domain, code, mainFrame)
+    }
 
     // Detect a return to YouTube even if the page navigates without a full reload.
     // Only the validated authenticated feed marks the account as connected.
@@ -88,6 +106,19 @@ internal fun YouTubeLoginDialog(controller: HomeRecommendationsController, onDis
                     }
                 }
                 if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                else if (progress in 1..99) LinearProgressIndicator(
+                    progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
+                pageError?.let { message ->
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(message, Modifier.weight(1f), color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = {
+                            pageError = null
+                            browser?.reload()
+                        }) { Text("Повторить") }
+                    }
+                }
                 if (attempted && !state.busy && state.accountFailure != null) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically) {
@@ -109,13 +140,49 @@ internal fun YouTubeLoginDialog(controller: HomeRecommendationsController, onDis
                             cookies.setAcceptCookie(true)
                             // Account sign-in may need cross-site cookies during provider redirects.
                             cookies.setAcceptThirdPartyCookies(this, true)
+                            webChromeClient = object : WebChromeClient() {
+                                override fun onProgressChanged(view: WebView, newProgress: Int) {
+                                    progress = newProgress
+                                }
+                            }
                             webViewClient = object : WebViewClient() {
-                                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-                                    request.isForMainFrame && trustedLoginHost(request.url) == null
+                                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                                    val blocked = request.isForMainFrame && trustedLoginHost(request.url) == null
+                                    if (blocked) {
+                                        report("blocked", request.url)
+                                        pageError = "Переход Google не выполнен."
+                                    }
+                                    return blocked
+                                }
 
                                 override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
-                                    val trusted = trustedLoginHost(Uri.parse(url))
-                                    if (trusted == null) view.stopLoading() else host = trusted
+                                    val uri = Uri.parse(url)
+                                    val trusted = trustedLoginHost(uri)
+                                    if (trusted == null) {
+                                        report("blocked", uri)
+                                        pageError = "Переход Google не выполнен."
+                                        view.stopLoading()
+                                    } else {
+                                        host = trusted
+                                        pageError = null
+                                        report("start", uri)
+                                    }
+                                }
+
+                                override fun onPageFinished(view: WebView, url: String) {
+                                    report("finish", Uri.parse(url))
+                                }
+
+                                override fun onReceivedError(view: WebView, request: WebResourceRequest,
+                                                             error: WebResourceError) {
+                                    report("error", request.url, error.errorCode, request.isForMainFrame)
+                                    if (request.isForMainFrame) pageError = "Ошибка загрузки страницы."
+                                }
+
+                                override fun onReceivedHttpError(view: WebView, request: WebResourceRequest,
+                                                                 response: WebResourceResponse) {
+                                    report("http", request.url, response.statusCode, request.isForMainFrame)
+                                    if (request.isForMainFrame) pageError = "Ошибка входа: HTTP " + response.statusCode
                                 }
                             }
                             browser = this

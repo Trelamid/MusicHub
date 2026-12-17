@@ -77,6 +77,12 @@ class HomeRecommendationsController internal constructor(context: Context, priva
         }
     }
 
+    internal fun logWebLogin(event: String, host: String, code: Int?, mainFrame: Boolean) {
+        val numbers = mutableMapOf("mainFrame" to if (mainFrame) 1L else 0L)
+        code?.let { numbers["code"] = it.toLong() }
+        diagnostics.log("youtube.login." + event, numbers, labels = mapOf("host" to host))
+    }
+
     fun connectSession(cookie: String, onConnected: () -> Unit): Boolean {
         val previous = _state.value
         if (previous.busy) return false

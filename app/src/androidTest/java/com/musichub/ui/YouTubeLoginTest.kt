@@ -11,6 +11,8 @@ import org.junit.runner.RunWith
 class YouTubeLoginTest {
     @Test fun loginNavigationUsesOnlyExactHttpsProviderHosts() {
         assertEquals("accounts.google.com", trustedLoginHost(Uri.parse("https://accounts.google.com/signin")))
+        assertEquals("gds.google.com", trustedLoginHost(Uri.parse("https://gds.google.com/")))
+        assertEquals("www.google.com", trustedLoginHost(Uri.parse("https://www.google.com/")))
         assertEquals("www.youtube.com", trustedLoginHost(Uri.parse("https://www.youtube.com/")))
         assertEquals("m.youtube.com", trustedLoginHost(Uri.parse("https://m.youtube.com/")))
         listOf("http://accounts.google.com/", "https://accounts.google.com.evil.test/",

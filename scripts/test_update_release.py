@@ -4,7 +4,7 @@ import struct
 import unittest
 from unittest.mock import patch
 
-from update_release import BLOCK, MAGIC, apply_delta, make_delta, previous_releases, version_key
+from update_release import BLOCK, MAGIC, apply_delta, make_delta, previous_releases, release_notes, version_key
 
 
 class UpdateReleaseTest(unittest.TestCase):
@@ -34,6 +34,17 @@ class UpdateReleaseTest(unittest.TestCase):
                 delta = gzip.compress(MAGIC + struct.pack(">I", 3) + operation)
                 with self.assertRaises((ValueError, EOFError, struct.error)):
                     apply_delta(b"abc", delta, 3)
+
+    def test_release_notes_accept_version_qualifier(self):
+        changelog = "# Changelog\n\n## Version 0.2.17 (experimental branch)\n\n- New feature\n\n## Version 0.2.16\n\n- Older feature\n"
+        self.assertEqual(release_notes(changelog, "0.2.17"), "- New feature")
+        self.assertEqual(release_notes(changelog, "0.2.16"), "- Older feature")
+
+    def test_release_notes_require_exact_nonempty_version(self):
+        with self.assertRaisesRegex(ValueError, "no section for version 0.2.1"):
+            release_notes("## Version 0.2.17\n- Feature\n", "0.2.1")
+        with self.assertRaisesRegex(ValueError, "empty release notes"):
+            release_notes("## Version 0.2.17 (experimental branch)\n\n## Version 0.2.16\n- Feature\n", "0.2.17")
 
     def test_version_order_and_stable_bases(self):
         self.assertGreater(version_key("0.10.0"), version_key("0.2.99"))

@@ -19,7 +19,9 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.coroutineContext
 
 /** The supplied session is used only for read-only requests to www.youtube.com. */
-internal class YouTubeHomeClient(private val onHttpStatus: (Int) -> Unit = {}) {
+internal class YouTubeHomeClient(
+    private val onResponse: (String, Int, String?, Long, String) -> Unit = { _, _, _, _, _ -> }
+) {
     private val http = OkHttpClient.Builder()
         .cookieJar(CookieJar.NO_COOKIES)
         .followRedirects(false)
@@ -62,21 +64,41 @@ internal class YouTubeHomeClient(private val onHttpStatus: (Int) -> Unit = {}) {
         throw error
     } catch (_: Exception) {
         coroutineContext.ensureActive()
-        // Never propagate raw HTTP objects, cookies, request bodies or response data to logs.
         throw HomeException(HomeFailure.NETWORK)
     }
 
-    private suspend fun read(request: Request, subtype: String): String = http.newCall(request).consume { response ->
-        onHttpStatus(response.code)
+    private suspend fun read(request: Request, stage: String): String = http.newCall(request).consume { response ->
+        val body = response.body ?: run {
+            onResponse(stage, response.code, response.header("Content-Type"), -1L, "<empty response body>")
+            throw HomeException(HomeFailure.UNSUPPORTED)
+        }
+        val contentType = body.contentType()?.toString() ?: response.header("Content-Type")
+        val declaredLength = body.contentLength()
+        if (declaredLength > YOUTUBE_HOME_MAX_BYTES) {
+            val prefix = body.byteStream().use { input ->
+                val bytes = ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                while (bytes.size() < 64 * 1024) {
+                    val count = input.read(buffer, 0, minOf(buffer.size, 64 * 1024 - bytes.size()))
+                    if (count <= 0) break
+                    bytes.write(buffer, 0, count)
+                }
+                bytes.toByteArray().toString(Charsets.UTF_8)
+            }
+            onResponse(stage, response.code, contentType, declaredLength, prefix + "\n[RESPONSE TRUNCATED: declared body exceeds limit]")
+            throw HomeException(HomeFailure.UNSUPPORTED)
+        }
+        val text = body.byteStream().readHomeBytes(YOUTUBE_HOME_MAX_BYTES, HomeFailure.UNSUPPORTED).toString(Charsets.UTF_8)
+        onResponse(stage, response.code, contentType, declaredLength, text)
         if (response.code in 300..399 || response.code == 401 || response.code == 403)
             throw HomeException(HomeFailure.SESSION_REJECTED)
         if (!response.isSuccessful) throw HomeException(HomeFailure.NETWORK)
-        val body = response.body ?: throw HomeException(HomeFailure.UNSUPPORTED)
-        if (body.contentLength() > YOUTUBE_HOME_MAX_BYTES || body.contentType()?.subtype != subtype)
-            throw HomeException(HomeFailure.UNSUPPORTED)
-        body.byteStream().readHomeBytes(YOUTUBE_HOME_MAX_BYTES, HomeFailure.UNSUPPORTED).toString(Charsets.UTF_8)
+        val subtype = body.contentType()?.subtype
+        if (subtype != stage) throw HomeException(HomeFailure.UNSUPPORTED)
+        text
     }
 }
+
 internal fun InputStream.readHomeBytes(limit: Int, failure: HomeFailure): ByteArray = use { input ->
     val output = ByteArrayOutputStream()
     val buffer = ByteArray(8192)

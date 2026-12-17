@@ -36,36 +36,39 @@ internal class YouTubeHomeClient(
         val html = read(Request.Builder().url("$YOUTUBE_ORIGIN/").header("Accept", "text/html")
             .header("User-Agent", YOUTUBE_WEB_USER_AGENT).header("Cookie", cookie).build(), "html")
         coroutineContext.ensureActive()
-        val session = try { parseInnerTubeBootstrap(html) } catch (error: Exception) {
-            onParseFailure("bootstrap", error.javaClass.simpleName + (if (error is HomeException) ": " + error.failure.name else ""))
-            if (error is CancellationException || error is HomeException) throw error
-            throw HomeException(HomeFailure.UNSUPPORTED)
-        }
-        val request = Request.Builder().url("$YOUTUBE_ORIGIN/youtubei/v1/browse?prettyPrint=false")
-            .header("User-Agent", YOUTUBE_WEB_USER_AGENT)
-            .header("Accept", "application/json")
-            .header("Origin", YOUTUBE_ORIGIN)
-            .header("Referer", "$YOUTUBE_ORIGIN/")
-            .header("X-Origin", YOUTUBE_ORIGIN)
-            .header("Cookie", cookie)
-            .header("Authorization", innerTubeAuthorization(cookie, System.currentTimeMillis() / 1000))
-            .header("X-YouTube-Client-Name", session.clientName)
-            .header("X-YouTube-Client-Version", session.clientVersion)
-            .header("X-Goog-AuthUser", session.authUser)
-            .header("X-Youtube-Bootstrap-Logged-In", "true")
-        session.visitorData?.let { request.header("X-Goog-Visitor-Id", it) }
-        session.pageId?.let { request.header("X-Goog-PageId", it) }
-        session.apiKey?.let {
-            request.url(okhttp3.HttpUrl.Builder().scheme("https").host("www.youtube.com")
-                .addPathSegments("youtubei/v1/browse").addQueryParameter("prettyPrint", "false")
-                .addQueryParameter("key", it).build())
-        }
-        val response = read(request.post(session.body.toRequestBody("application/json".toMediaType())).build(), "json")
-        coroutineContext.ensureActive()
-        try { parseInnerTubeHome(response) } catch (error: Exception) {
-            onParseFailure("home", error.javaClass.simpleName + (if (error is HomeException) ": " + error.failure.name else ""))
-            if (error is CancellationException || error is HomeException) throw error
-            throw HomeException(HomeFailure.UNSUPPORTED)
+        val initial = parseInitialHome(html)
+        if (initial != null) initial else {
+            val session = try { parseInnerTubeBootstrap(html) } catch (error: Exception) {
+                onParseFailure("bootstrap", error.javaClass.simpleName + (if (error is HomeException) ": " + error.failure.name else ""))
+                if (error is CancellationException || error is HomeException) throw error
+                throw HomeException(HomeFailure.UNSUPPORTED)
+            }
+            val request = Request.Builder().url("$YOUTUBE_ORIGIN/youtubei/v1/browse?prettyPrint=false")
+                .header("User-Agent", YOUTUBE_WEB_USER_AGENT)
+                .header("Accept", "application/json")
+                .header("Origin", YOUTUBE_ORIGIN)
+                .header("Referer", "$YOUTUBE_ORIGIN/")
+                .header("X-Origin", YOUTUBE_ORIGIN)
+                .header("Cookie", cookie)
+                .header("Authorization", innerTubeAuthorization(cookie, System.currentTimeMillis() / 1000))
+                .header("X-YouTube-Client-Name", session.clientName)
+                .header("X-YouTube-Client-Version", session.clientVersion)
+                .header("X-Goog-AuthUser", session.authUser)
+                .header("X-Youtube-Bootstrap-Logged-In", "true")
+            session.visitorData?.let { request.header("X-Goog-Visitor-Id", it) }
+            session.pageId?.let { request.header("X-Goog-PageId", it) }
+            session.apiKey?.let {
+                request.url(okhttp3.HttpUrl.Builder().scheme("https").host("www.youtube.com")
+                    .addPathSegments("youtubei/v1/browse").addQueryParameter("prettyPrint", "false")
+                    .addQueryParameter("key", it).build())
+            }
+            val response = read(request.post(session.body.toRequestBody("application/json".toMediaType())).build(), "json")
+            coroutineContext.ensureActive()
+            try { parseInnerTubeHome(response) } catch (error: Exception) {
+                onParseFailure("home", error.javaClass.simpleName + (if (error is HomeException) ": " + error.failure.name else ""))
+                if (error is CancellationException || error is HomeException) throw error
+                throw HomeException(HomeFailure.UNSUPPORTED)
+            }
         }
     } catch (error: CancellationException) {
         throw error

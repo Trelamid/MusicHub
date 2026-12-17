@@ -56,6 +56,21 @@ class InnerTubeHomeProtocolTest {
         expect(HomeFailure.SESSION_REJECTED) { parseInnerTubeHome("{}") }
     }
 
+    @Test fun readsAuthenticatedInitialHtmlFeed() {
+        val html = "<script>var ytInitialData = " + feed(false) + ";</script>"
+        assertEquals(listOf("abcdefghijk", "lmnopqrstuv"), parseInitialHome(html)?.map { it.id })
+        assertEquals(null, parseInitialHome("<html></html>"))
+        assertEquals(null, parseInitialHome("var ytInitialData = {};"))
+        expect(HomeFailure.SESSION_REJECTED) {
+            parseInitialHome("var ytInitialData = " + feed(true) + ";")
+        }
+    }
+
+    @Test fun skipsUnrelatedJavaScriptConfigFragment() {
+        val html = config(true) + """<script>ytcfg.set({"TIMING_INFO":function(){return 1;}});</script>"""
+        assertEquals("2", parseInnerTubeBootstrap(html).authUser)
+    }
+
     private fun expect(failure: HomeFailure, block: () -> Unit) {
         try {
             block()

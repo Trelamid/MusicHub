@@ -4,6 +4,7 @@ import com.musichub.core.HomeException
 import com.musichub.core.HomeFailure
 import com.musichub.core.Track
 import com.musichub.core.youtubeConfigJson
+import com.musichub.core.youtubeHomeJson
 import com.musichub.core.youtubeHomeTracks
 import com.musichub.core.youtubeSessionHeader
 import org.json.JSONArray
@@ -22,7 +23,9 @@ internal class InnerTubeBootstrap(
 internal fun parseInnerTubeBootstrap(html: String): InnerTubeBootstrap = protocol {
     val config = JSONObject()
     for (part in youtubeConfigJson(html)) {
-        val value = JSONObject(part)
+        // YouTube also calls ytcfg.set with JavaScript-only timing objects.
+        // Ignore those fragments; the authenticated InnerTube configuration is still required below.
+        val value = try { JSONObject(part) } catch (_: org.json.JSONException) { continue }
         if (value.opt("LOGGED_IN") == false) throw HomeException(HomeFailure.SESSION_REJECTED)
         for (key in value.keys()) config.put(key, value.get(key))
     }
@@ -64,6 +67,21 @@ internal fun innerTubeAuthorization(header: String, timestamp: Long): String {
         cookies["__Secure-1PAPISID"]?.let { add("SAPISID1PHASH " + signed(it)) }
         cookies["__Secure-3PAPISID"]?.let { add("SAPISID3PHASH " + signed(it)) }
     }.joinToString(" ")
+}
+
+/** Prefer the authenticated home feed already delivered in the HTML document. */
+internal fun parseInitialHome(html: String): List<Track>? {
+    val json = youtubeHomeJson(html) ?: return null
+    val data = try { JSONObject(json) } catch (_: org.json.JSONException) { return null }
+    val web = data.optJSONObject("responseContext")?.optJSONObject("mainAppWebResponseContext")
+    if (web?.opt("loggedOut") == true) throw HomeException(HomeFailure.SESSION_REJECTED)
+    if (web?.opt("loggedOut") != false) return null
+    return try {
+        youtubeHomeTracks(data.toMap(), null).takeIf { it.isNotEmpty() }
+    } catch (error: HomeException) {
+        if (error.failure != HomeFailure.UNSUPPORTED) throw error
+        null
+    }
 }
 
 internal fun parseInnerTubeHome(json: String): List<Track> = protocol {

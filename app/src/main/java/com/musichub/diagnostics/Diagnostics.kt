@@ -61,7 +61,7 @@ class Diagnostics(private val context: Context) {
             match.groupValues[1] + "[REDACTED]" + match.groupValues[3]
         }.let { text ->
             cookieValue.replace(text) { match -> match.groupValues[1] + "=[REDACTED]" }
-        }.replace(Regex("""[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}""", RegexOption.IGNORE_CASE), "[EMAIL_REDACTED]")
+        }.replace(Regex("""(?<![A-Z0-9._%+-])[A-Z0-9._%+-]{1,254}+@[A-Z0-9.-]{1,253}\.[A-Z]{2,63}""", RegexOption.IGNORE_CASE), "[EMAIL_REDACTED]")
     }
 
     suspend fun export(uri: Uri) = withContext(Dispatchers.IO) {

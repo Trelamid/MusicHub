@@ -39,12 +39,12 @@ class Diagnostics(private val context: Context) {
                 val redacted = redactResponse(body)
                 val safeBody = redacted.take(6 * 1024 * 1024)
                 val header = buildString {
-                    append("stage=").append(stage.take(32)).append('\\n')
-                    append("httpStatus=").append(status).append('\\n')
-                    append("contentType=").append((contentType ?: "unknown").take(160)).append('\\n')
-                    append("declaredBytes=").append(declaredBytes).append('\\n')
-                    append("capturedChars=").append(safeBody.length).append('\\n')
-                    append("truncated=").append(redacted.length > safeBody.length).append("\\n\\n")
+                    append("stage=").append(stage.take(32)).append('\n')
+                    append("httpStatus=").append(status).append('\n')
+                    append("contentType=").append((contentType ?: "unknown").take(160)).append('\n')
+                    append("declaredBytes=").append(declaredBytes).append('\n')
+                    append("capturedChars=").append(safeBody.length).append('\n')
+                    append("truncated=").append(redacted.length > safeBody.length).append("\n\n")
                 }
                 val target = responseDumps[stage] ?: File(directory, "youtube-home-other.txt")
                 target.writeText(header + safeBody, Charsets.UTF_8)
@@ -55,13 +55,13 @@ class Diagnostics(private val context: Context) {
     }
 
     private fun redactResponse(value: String): String {
-        val keyValue = Regex("""(?i)("(?:access_token|refresh_token|id_token|identityToken|authorization|cookie|set-cookie|sapisid|login_info|__secure-[0-9]papisid|xsrf_token|csrf_token|sessionToken|DATASYNC_ID|DELEGATED_SESSION_ID|visitorData|VISITOR_DATA)"\\s*:\\s*")([^"]*)(")""")
-        val cookieValue = Regex("""(?i)(SAPISID|LOGIN_INFO|__Secure-[0-9]PAPISID)=([^;\\s"']+)""")
+        val keyValue = Regex("""(?i)("(?:access_token|refresh_token|id_token|identityToken|authorization|cookie|set-cookie|sapisid|login_info|__secure-[0-9]papisid|xsrf_token|csrf_token|sessionToken|DATASYNC_ID|DELEGATED_SESSION_ID|visitorData|VISITOR_DATA)"\s*:\s*")([^"]*)(")""")
+        val cookieValue = Regex("""(?i)(SAPISID|LOGIN_INFO|__Secure-[0-9]PAPISID)=([^;\s"']+)""")
         return keyValue.replace(value) { match ->
             match.groupValues[1] + "[REDACTED]" + match.groupValues[3]
         }.let { text ->
             cookieValue.replace(text) { match -> match.groupValues[1] + "=[REDACTED]" }
-        }.replace(Regex("""[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}""", RegexOption.IGNORE_CASE), "[EMAIL_REDACTED]")
+        }.replace(Regex("""[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}""", RegexOption.IGNORE_CASE), "[EMAIL_REDACTED]")
     }
 
     suspend fun export(uri: Uri) = withContext(Dispatchers.IO) {
@@ -72,21 +72,21 @@ class Diagnostics(private val context: Context) {
                 ?: throw IOException("Cannot open export")
             @Suppress("DEPRECATION")
             val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
-            val device = (Build.MANUFACTURER + " " + Build.MODEL).replace('\\n', ' ').replace('\\r', ' ').take(160)
+            val device = (Build.MANUFACTURER + " " + Build.MODEL).replace('\n', ' ').replace('\r', ' ').take(160)
             output.use {
-                it.write(("MusicHub " + version + " | Android " + Build.VERSION.SDK_INT + " | " + device + "\\n").toByteArray(Charsets.UTF_8))
-                it.write(("diagnosticsDirectory=" + directory.absolutePath + "\\n").toByteArray(Charsets.UTF_8))
+                it.write(("MusicHub " + version + " | Android " + Build.VERSION.SDK_INT + " | " + device + "\n").toByteArray(Charsets.UTF_8))
+                it.write(("diagnosticsDirectory=" + directory.absolutePath + "\n").toByteArray(Charsets.UTF_8))
                 val snapshot = store.snapshot()
-                it.write(("structuredLogBytes=" + snapshot.size + "\\n\\n").toByteArray(Charsets.UTF_8))
+                it.write(("structuredLogBytes=" + snapshot.size + "\n\n").toByteArray(Charsets.UTF_8))
                 if (snapshot.isNotEmpty()) it.write(snapshot)
-                else it.write("[NO STRUCTURED EVENTS RECORDED]\\n".toByteArray(Charsets.UTF_8))
+                else it.write("[NO STRUCTURED EVENTS RECORDED]\n".toByteArray(Charsets.UTF_8))
                 (responseDumps + ("other" to File(directory, "youtube-home-other.txt"))).forEach { (stage, file) ->
-                    it.write(("\\n--- YOUTUBE HOME " + stage.uppercase() + " RESPONSE ---\\n").toByteArray(Charsets.UTF_8))
+                    it.write(("\n--- YOUTUBE HOME " + stage.uppercase() + " RESPONSE ---\n").toByteArray(Charsets.UTF_8))
                     if (file.isFile) {
-                        it.write(("fileBytes=" + file.length() + "\\n").toByteArray(Charsets.UTF_8))
+                        it.write(("fileBytes=" + file.length() + "\n").toByteArray(Charsets.UTF_8))
                         it.write(file.readBytes())
                     } else {
-                        it.write("[FILE NOT CREATED]\\n".toByteArray(Charsets.UTF_8))
+                        it.write("[FILE NOT CREATED]\n".toByteArray(Charsets.UTF_8))
                     }
                 }
             }

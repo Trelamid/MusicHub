@@ -51,6 +51,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     val search = _search.asStateFlow()
     val saved = app.library.tracks
     val settings = app.settings.values
+    val extendedLogs = app.diagnostics.extendedLogs
     private val _message = MutableStateFlow<String?>(null)
     val message = _message.asStateFlow()
     private val _backupProgress = MutableStateFlow<LibraryBackupProgress?>(null)
@@ -245,6 +246,8 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
     }
+
+    fun setExtendedLogs(enabled: Boolean) = settingAction { app.diagnostics.setExtendedLogs(enabled) }
 
     fun exportLogs(uri: Uri) = settingAction {
         app.diagnostics.export(uri)

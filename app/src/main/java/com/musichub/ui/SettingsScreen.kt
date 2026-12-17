@@ -10,6 +10,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.musichub.R
@@ -37,6 +39,7 @@ fun SettingsScreen(settings: AppSettings, model: MusicViewModel, onLinkAccount: 
         uri?.let(model::exportLogs)
     }
     val backup by model.backupProgress.collectAsStateWithLifecycle()
+    val extendedLogs by model.extendedLogs.collectAsStateWithLifecycle()
     val exportLibrary = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         uri?.let(model::exportLibrary)
     }
@@ -117,8 +120,15 @@ fun SettingsScreen(settings: AppSettings, model: MusicViewModel, onLinkAccount: 
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         SettingsGroup("Диагностика") {
-            Text("Логи помогают определить причину ошибок воспроизведения и скачивания. Хранятся на устройстве, до 5 МБ.",
+            Text("Обычные логи хранятся на устройстве, до 5 МБ.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                .toggleable(value = extendedLogs, role = Role.Checkbox, onValueChange = model::setExtendedLogs)
+                .padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Расширенные логи", Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                Checkbox(checked = extendedLogs, onCheckedChange = null)
+            }
             Button(onClick = {
                 val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
                 export.launch("MusicHub-" + stamp + ".txt")

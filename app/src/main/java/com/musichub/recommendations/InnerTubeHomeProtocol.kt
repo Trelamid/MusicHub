@@ -17,7 +17,8 @@ internal const val YOUTUBE_WEB_USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) App
 /** Not a data class: context and request payload must not appear in toString(). */
 internal class InnerTubeBootstrap(
     val body: String, val clientName: String, val clientVersion: String,
-    val authUser: String, val visitorData: String?, val pageId: String?, val apiKey: String?
+    val authUser: String, val visitorData: String?, val pageId: String?, val apiKey: String?,
+    val accountName: String?
 )
 
 internal fun parseInnerTubeBootstrap(html: String): InnerTubeBootstrap = protocol {
@@ -40,7 +41,8 @@ internal fun parseInnerTubeBootstrap(html: String): InnerTubeBootstrap = protoco
     if (!Regex("[0-9]{1,4}").matches(authUser)) throw HomeException(HomeFailure.UNSUPPORTED)
     InnerTubeBootstrap(JSONObject().put("context", context).put("browseId", "FEwhat_to_watch").toString(),
         name, version, authUser, client.safeHeader("visitorData") ?: config.safeHeader("VISITOR_DATA"),
-        config.safeHeader("DELEGATED_SESSION_ID"), config.safeHeader("INNERTUBE_API_KEY"))
+        config.safeHeader("DELEGATED_SESSION_ID"), config.safeHeader("INNERTUBE_API_KEY"),
+        config.optString("USER_ACCOUNT_NAME").trim().takeIf { it.isNotEmpty() && it.length <= 256 })
 }
 
 private fun JSONObject.safeHeader(key: String): String? {

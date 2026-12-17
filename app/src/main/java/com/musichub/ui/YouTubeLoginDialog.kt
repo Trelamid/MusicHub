@@ -55,6 +55,7 @@ internal fun YouTubeLoginDialog(controller: HomeRecommendationsController, onDis
     val reportedResourceErrors = remember { mutableSetOf<String>() }
 
     fun report(event: String, url: Uri, code: Int? = null, mainFrame: Boolean = true) {
+        if (!controller.extendedLogsEnabled) return
         // Only provider hostnames and numeric codes; never full URLs, page data or credentials.
         val domain = url.host?.lowercase()?.takeIf {
             it.length <= 80 && (it == "google.com" || it.endsWith(".google.com") ||

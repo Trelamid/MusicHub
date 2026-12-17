@@ -5,6 +5,8 @@ import android.net.Uri
 import android.os.Build
 import com.musichub.core.RollingLog
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
@@ -14,9 +16,37 @@ class Diagnostics(private val context: Context) {
     private val store = RollingLog(directory)
     private val responseDumps = mapOf(
         "html" to File(directory, "youtube-home-html.txt"),
-        "json" to File(directory, "youtube-home-json.txt")
+        "json" to File(directory, "youtube-home-json.txt"),
+        "other" to File(directory, "youtube-home-other.txt")
     )
     private val lock = Any()
+    private val preferences = context.getSharedPreferences("diagnostics", Context.MODE_PRIVATE)
+    private val _extendedLogs = MutableStateFlow(preferences.getBoolean("extended_logs", false))
+    val extendedLogs = _extendedLogs.asStateFlow()
+
+    init {
+        if (!extendedLogs.value) {
+            try { clearResponseDumps() } catch (_: IOException) {
+                android.util.Log.e("MusicHub", "Cannot clear old response diagnostics")
+            }
+        }
+    }
+
+    suspend fun setExtendedLogs(enabled: Boolean) = withContext(Dispatchers.IO) {
+        synchronized(lock) {
+            if (!preferences.edit().putBoolean("extended_logs", enabled).commit())
+                throw IOException("Cannot save diagnostics settings")
+            _extendedLogs.value = enabled
+            if (!enabled) clearResponseDumps()
+            Unit
+        }
+    }
+
+    private fun clearResponseDumps() {
+        (responseDumps.values + File(directory, "youtube-home-last-response.txt")).forEach { file ->
+            if (file.exists() && !file.delete()) throw IOException("Cannot clear response diagnostics")
+        }
+    }
 
     /** Writes immediately so an export cannot race queued diagnostic writes. */
     fun log(event: String, numbers: Map<String, Long> = emptyMap(),
@@ -33,6 +63,7 @@ class Diagnostics(private val context: Context) {
     /** Stores bounded response material for debugging. Authentication secrets and account identifiers are redacted. */
     fun logYouTubeResponse(stage: String, status: Int, contentType: String?, declaredBytes: Long, body: String) {
         synchronized(lock) {
+            if (!extendedLogs.value) return
             try {
                 if (!directory.isDirectory && !directory.mkdirs() && !directory.isDirectory)
                     throw IOException("Cannot create diagnostic directory")
@@ -46,7 +77,7 @@ class Diagnostics(private val context: Context) {
                     append("capturedChars=").append(safeBody.length).append('\n')
                     append("truncated=").append(redacted.length > safeBody.length).append("\n\n")
                 }
-                val target = responseDumps[stage] ?: File(directory, "youtube-home-other.txt")
+                val target = responseDumps[stage] ?: responseDumps.getValue("other")
                 target.writeText(header + safeBody, Charsets.UTF_8)
             } catch (failure: Exception) {
                 android.util.Log.e("MusicHub", "Cannot write YouTube response diagnostics: " + failure.javaClass.simpleName)
@@ -55,7 +86,7 @@ class Diagnostics(private val context: Context) {
     }
 
     private fun redactResponse(value: String): String {
-        val keyValue = Regex("""(?i)("(?:access_token|refresh_token|id_token|identityToken|authorization|cookie|set-cookie|sapisid|login_info|__secure-[0-9]papisid|xsrf_token|csrf_token|sessionToken|DATASYNC_ID|DELEGATED_SESSION_ID|visitorData|VISITOR_DATA)"\s*:\s*")([^"]*)(")""")
+        val keyValue = Regex("""(?i)("(?:access_token|refresh_token|id_token|identityToken|authorization|cookie|set-cookie|sapisid|login_info|__secure-[0-9]papisid|xsrf_token|csrf_token|sessionToken|DATASYNC_ID|DELEGATED_SESSION_ID|visitorData|VISITOR_DATA|USER_ACCOUNT_NAME)"\s*:\s*")([^"]*)(")""")
         val cookieValue = Regex("""(?i)(SAPISID|LOGIN_INFO|__Secure-[0-9]PAPISID)=([^;\s"']+)""")
         return keyValue.replace(value) { match ->
             match.groupValues[1] + "[REDACTED]" + match.groupValues[3]
@@ -77,10 +108,11 @@ class Diagnostics(private val context: Context) {
                 it.write(("MusicHub " + version + " | Android " + Build.VERSION.SDK_INT + " | " + device + "\n").toByteArray(Charsets.UTF_8))
                 it.write(("diagnosticsDirectory=" + directory.absolutePath + "\n").toByteArray(Charsets.UTF_8))
                 val snapshot = store.snapshot()
+                it.write(("extendedLogs=" + extendedLogs.value + "\n").toByteArray(Charsets.UTF_8))
                 it.write(("structuredLogBytes=" + snapshot.size + "\n\n").toByteArray(Charsets.UTF_8))
                 if (snapshot.isNotEmpty()) it.write(snapshot)
                 else it.write("[NO STRUCTURED EVENTS RECORDED]\n".toByteArray(Charsets.UTF_8))
-                (responseDumps + ("other" to File(directory, "youtube-home-other.txt"))).forEach { (stage, file) ->
+                if (extendedLogs.value) responseDumps.forEach { (stage, file) ->
                     it.write(("\n--- YOUTUBE HOME " + stage.uppercase() + " RESPONSE ---\n").toByteArray(Charsets.UTF_8))
                     if (file.isFile) {
                         it.write(("fileBytes=" + file.length() + "\n").toByteArray(Charsets.UTF_8))
@@ -96,10 +128,7 @@ class Diagnostics(private val context: Context) {
     suspend fun clear() = withContext(Dispatchers.IO) {
         synchronized(lock) {
             store.clear()
-            (responseDumps.values + File(directory, "youtube-home-other.txt") +
-                File(directory, "youtube-home-last-response.txt")).forEach { file ->
-                if (file.exists() && !file.delete()) throw IOException("Cannot clear response diagnostics")
-            }
+            clearResponseDumps()
         }
     }
 }

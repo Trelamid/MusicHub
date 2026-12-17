@@ -38,7 +38,7 @@ class Diagnostics(private val context: Context) {
             try {
                 if (!directory.isDirectory && !directory.mkdirs() && !directory.isDirectory)
                     throw IOException("Cannot create diagnostic directory")
-                val safeBody = redactResponse(body).take(512 * 1024)
+                val safeBody = redactResponse(body).take(6 * 1024 * 1024)
                 val header = buildString {
                     append("stage=").append(stage.take(32)).append('\n')
                     append("httpStatus=").append(status).append('\n')

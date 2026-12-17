@@ -34,6 +34,8 @@ class HomeRecommendationsController internal constructor(context: Context, priva
         diagnostics.log("youtube.home.response", mapOf("httpStatus" to status.toLong(), "declaredBytes" to length),
             labels = mapOf("stage" to stage, "contentType" to (contentType ?: "unknown").take(100)))
         diagnostics.logYouTubeResponse(stage, status, contentType, length, body)
+    }, onParseFailure = { stage, detail ->
+        diagnostics.log("youtube.home.parse.failed", labels = mapOf("stage" to stage, "detail" to detail.take(240)))
     }
     private val oldAccount = app.getSharedPreferences("youtube-account", Context.MODE_PRIVATE)
     private val _state = MutableStateFlow(HomeRecommendationsUi(linked = store.exists))

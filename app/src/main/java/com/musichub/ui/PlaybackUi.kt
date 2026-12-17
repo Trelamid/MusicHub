@@ -47,3 +47,10 @@ fun MediaController.playQueue(queue: List<Track>, index: Int) {
     prepare()
     play()
 }
+
+/** Closing the mini-player also clears the MediaSession queue and saved playback snapshot. */
+fun MediaController.dismissPlayback() {
+    pause()
+    stop()
+    clearMediaItems()
+}

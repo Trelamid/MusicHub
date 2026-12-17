@@ -48,6 +48,7 @@ class PlaybackService : MediaSessionService() {
     private lateinit var player: ExoPlayer
     private lateinit var session: MediaSession
     private var restored = false
+    private var queueChangedBeforeRestore = false
     private var autoSave = false
     private val autoSaveGate = AutoSaveGate()
 
@@ -96,6 +97,7 @@ class PlaybackService : MediaSessionService() {
             .setCallback(Callback()).build()
         player.addListener(object : Player.Listener {
             override fun onEvents(player: Player, events: Player.Events) {
+                if (!restored && events.contains(Player.EVENT_TIMELINE_CHANGED)) queueChangedBeforeRestore = true
                 musicHub.audioPriority.buffering(player.playWhenReady && player.playbackState == Player.STATE_BUFFERING)
                 if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_IS_PLAYING_CHANGED)) {
                     requestAutoSave()
@@ -129,8 +131,8 @@ class PlaybackService : MediaSessionService() {
         }
         scope.launch {
             val state = musicHub.playerStore.load()
-            // A newly selected queue always wins over a pending restore.
-            if (player.mediaItemCount == 0) {
+            // A newly selected or dismissed queue always wins over a pending restore.
+            if (player.mediaItemCount == 0 && !queueChangedBeforeRestore) {
                 player.repeatMode = state.repeat
                 player.shuffleModeEnabled = state.shuffle
                 if (state.queue.isNotEmpty()) {

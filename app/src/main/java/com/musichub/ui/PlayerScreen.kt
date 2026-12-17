@@ -14,16 +14,32 @@ import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import com.musichub.R
+import com.musichub.core.Track
 import com.musichub.core.formatTime
 import com.musichub.core.revealBufferingIndicator
 import com.musichub.core.shouldIndicateBuffering
 import com.musichub.data.SavedTrack
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MiniPlayer(state: PlaybackUi, saved: Boolean, animatePlayback: Boolean,
-               open: () -> Unit, toggle: () -> Unit, next: () -> Unit) {
+               open: () -> Unit, toggle: () -> Unit, next: () -> Unit, dismiss: () -> Unit) {
     val track = state.track ?: return
-    Surface(onClick = open, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+    key(track.id) {
+        val dismissState = rememberSwipeToDismissBoxState(positionalThreshold = { it * 0.35f })
+        SwipeToDismissBox(state = dismissState, backgroundContent = {},
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+            enableDismissFromStartToEnd = true, enableDismissFromEndToStart = true,
+            onDismiss = { dismiss() }) {
+            MiniPlayerContent(state, track, saved, animatePlayback, open, toggle, next)
+        }
+    }
+}
+
+@Composable
+private fun MiniPlayerContent(state: PlaybackUi, track: Track, saved: Boolean,
+                              animatePlayback: Boolean, open: () -> Unit, toggle: () -> Unit, next: () -> Unit) {
+    Surface(onClick = open, modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
         Row(Modifier.padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

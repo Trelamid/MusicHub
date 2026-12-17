@@ -1,6 +1,7 @@
 package com.musichub.recommendations
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.musichub.core.HomeContinuation
 import com.musichub.core.HomeException
 import com.musichub.core.HomeFailure
 import org.json.JSONObject
@@ -51,19 +52,30 @@ class InnerTubeHomeProtocolTest {
     """.trimIndent()
 
     @Test fun preservesOrderAndRejectsAnonymousResponse() {
-        assertEquals(listOf("abcdefghijk", "lmnopqrstuv"), parseInnerTubeHome(feed(false)).map { it.id })
+        assertEquals(listOf("abcdefghijk", "lmnopqrstuv"), parseInnerTubeHome(feed(false)).tracks.map { it.id })
         expect(HomeFailure.SESSION_REJECTED) { parseInnerTubeHome(feed(true)) }
         expect(HomeFailure.SESSION_REJECTED) { parseInnerTubeHome("{}") }
     }
 
     @Test fun readsAuthenticatedInitialHtmlFeed() {
         val html = "<script>var ytInitialData = " + feed(false) + ";</script>"
-        assertEquals(listOf("abcdefghijk", "lmnopqrstuv"), parseInitialHome(html)?.map { it.id })
+        assertEquals(listOf("abcdefghijk", "lmnopqrstuv"), parseInitialHome(html)?.tracks?.map { it.id })
         assertEquals(null, parseInitialHome("<html></html>"))
         assertEquals(null, parseInitialHome("var ytInitialData = {};"))
         expect(HomeFailure.SESSION_REJECTED) {
             parseInitialHome("var ytInitialData = " + feed(true) + ";")
         }
+    }
+
+    @Test fun sendsCursorInsteadOfInitialBrowseId() {
+        val session = parseInnerTubeBootstrap(config(true))
+        val cursor = HomeContinuation("next-page", "tracking", "browse-feedFEwhat_to_watch")
+        val body = continuationBody(session, cursor)
+        assertEquals("next-page", body.getString("continuation"))
+        assertFalse(body.has("browseId"))
+        assertEquals("tracking", body.getJSONObject("context").getJSONObject("clickTracking").getString("clickTrackingParams"))
+        assertEquals("WEB", body.getJSONObject("context").getJSONObject("client").getString("clientName"))
+        assertFalse(JSONObject(session.body).getJSONObject("context").has("clickTracking"))
     }
 
     @Test fun skipsUnrelatedJavaScriptConfigFragment() {

@@ -17,6 +17,7 @@ class Diagnostics(private val context: Context) {
     private val responseDumps = mapOf(
         "html" to File(directory, "youtube-home-html.txt"),
         "json" to File(directory, "youtube-home-json.txt"),
+        "continuation" to File(directory, "youtube-home-continuation.txt"),
         "other" to File(directory, "youtube-home-other.txt")
     )
     private val lock = Any()
@@ -86,7 +87,7 @@ class Diagnostics(private val context: Context) {
     }
 
     private fun redactResponse(value: String): String {
-        val keyValue = Regex("""(?i)("(?:access_token|refresh_token|id_token|identityToken|authorization|cookie|set-cookie|sapisid|login_info|__secure-[0-9]papisid|xsrf_token|csrf_token|sessionToken|DATASYNC_ID|DELEGATED_SESSION_ID|visitorData|VISITOR_DATA|USER_ACCOUNT_NAME)"\s*:\s*")([^"]*)(")""")
+        val keyValue = Regex("""(?i)("(?:access_token|refresh_token|id_token|identityToken|authorization|cookie|set-cookie|sapisid|login_info|__secure-[0-9]papisid|xsrf_token|csrf_token|sessionToken|DATASYNC_ID|DELEGATED_SESSION_ID|visitorData|VISITOR_DATA|USER_ACCOUNT_NAME|continuation|token|clickTrackingParams)"\s*:\s*")([^"]*)(")""")
         val cookieValue = Regex("""(?i)(SAPISID|LOGIN_INFO|__Secure-[0-9]PAPISID)=([^;\s"']+)""")
         return keyValue.replace(value) { match ->
             match.groupValues[1] + "[REDACTED]" + match.groupValues[3]

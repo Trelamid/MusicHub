@@ -126,7 +126,11 @@ fun MusicHubScreen(controller: MediaController?, connectionFailed: Boolean, mode
                     val current = playback.track
                     if (tab != Tab.PLAYER && current != null && controller != null) {
                         MiniPlayer(playback, current.id in savedById, animatePlayback, { tab = Tab.PLAYER },
-                            controller::togglePlayback) { controller.seekToNextMediaItem() }
+                            controller::togglePlayback, { controller.seekToNextMediaItem() }) {
+                            model.cancelSharedTrack()
+                            controller.dismissPlayback()
+                            playback = controller.snapshot()
+                        }
                     }
                     NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
                         Tab.entries.forEach { entry ->
@@ -157,7 +161,8 @@ fun MusicHubScreen(controller: MediaController?, connectionFailed: Boolean, mode
                         { model.retrySearch(query, settings.searchPageSize) },
                         search, savedById, playback.track?.id, animatePlayback, controller != null,
                         settings.searchSort, model::setSearchSort, model::changePage,
-                        recommendations, model.recommendations::refresh, linkAccount) { queue, index ->
+                        recommendations, model.recommendations::refresh, showRecommendations,
+                        model.recommendations::loadMore, linkAccount) { queue, index ->
                         model.cancelSharedTrack()
                         controller?.playQueue(queue, index)
                     }

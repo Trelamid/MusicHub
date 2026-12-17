@@ -2,10 +2,12 @@ package com.musichub.recommendations
 
 import com.musichub.core.HomeException
 import com.musichub.core.HomeFailure
-import com.musichub.core.Track
+import com.musichub.core.HomeFeedPage
+import com.musichub.core.HomeContinuation
 import com.musichub.core.youtubeConfigJson
 import com.musichub.core.youtubeHomeJson
-import com.musichub.core.youtubeHomeTracks
+import com.musichub.core.youtubeHomePage
+import com.musichub.core.youtubeHomeContinuation
 import com.musichub.core.youtubeSessionHeader
 import org.json.JSONArray
 import org.json.JSONObject
@@ -72,26 +74,36 @@ internal fun innerTubeAuthorization(header: String, timestamp: Long): String {
 }
 
 /** Prefer the authenticated home feed already delivered in the HTML document. */
-internal fun parseInitialHome(html: String): List<Track>? {
+internal fun parseInitialHome(html: String): HomeFeedPage? {
     val json = youtubeHomeJson(html) ?: return null
     val data = try { JSONObject(json) } catch (_: org.json.JSONException) { return null }
     val web = data.optJSONObject("responseContext")?.optJSONObject("mainAppWebResponseContext")
     if (web?.opt("loggedOut") == true) throw HomeException(HomeFailure.SESSION_REJECTED)
     if (web?.opt("loggedOut") != false) return null
     return try {
-        youtubeHomeTracks(data.toMap(), null).takeIf { it.isNotEmpty() }
+        youtubeHomePage(data.toMap(), null).takeIf { it.tracks.isNotEmpty() || it.continuation != null }
     } catch (error: HomeException) {
         if (error.failure != HomeFailure.UNSUPPORTED) throw error
         null
     }
 }
 
-internal fun parseInnerTubeHome(json: String): List<Track> = protocol {
+internal fun parseInnerTubeHome(json: String): HomeFeedPage = protocol {
     val data = JSONObject(json)
     // A signed-in bootstrap alone does not prove the browse response is personalized.
     val web = data.optJSONObject("responseContext")?.optJSONObject("mainAppWebResponseContext")
     if (web?.opt("loggedOut") != false) throw HomeException(HomeFailure.SESSION_REJECTED)
-    youtubeHomeTracks(data.toMap(), null)
+    youtubeHomePage(data.toMap(), null)
+}
+
+internal fun parseInnerTubeContinuation(json: String, previous: HomeContinuation): HomeFeedPage = protocol {
+    youtubeHomeContinuation(JSONObject(json).toMap(), previous)
+}
+
+internal fun continuationBody(session: InnerTubeBootstrap, cursor: HomeContinuation): JSONObject {
+    val context = JSONObject(session.body).getJSONObject("context")
+    cursor.clickTrackingParams?.let { context.put("clickTracking", JSONObject().put("clickTrackingParams", it)) }
+    return JSONObject().put("context", context).put("continuation", cursor.token)
 }
 
 private fun JSONObject.toMap(): Map<String, Any?> = keys().asSequence().associateWith { jsonValue(get(it)) }

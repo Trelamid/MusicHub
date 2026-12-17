@@ -2,9 +2,9 @@
 
 ## Version 0.2.17 (experimental branch)
 
-- Replace liked-video OAuth feed with the signed-in ordinary YouTube WEB InnerTube browse endpoint, FEwhat_to_watch. Preserve YouTube order, skip unsupported entries and show up to 50 playable-format candidates from the first response. No YouTube Music, local recommendation ranking or liked-video fallback.
+- Replace liked-video OAuth feed with the signed-in ordinary YouTube WEB InnerTube browse endpoint, FEwhat_to_watch. Preserve YouTube order, skip unsupported entries and automatically append further recommendations near the end of the list, using the original feed continuations and excluding duplicates across pages. No YouTube Music, local recommendation ranking or liked-video fallback.
 - Connect recommendations in an embedded official YouTube page, without a session file. Validate the signed-in InnerTube response before encrypted Android Keystore storage; clear temporary WebView data on exit. Compact single-button entry points, status and reconnect/unlink actions. Google may deny embedded sign-in; no user-agent spoofing or workaround.
-- No changes to search, media playback, saving, library or updater. Real Android build and authenticated live acceptance pending.
+- Horizontal swipe on the mini-player dismisses it, stops playback, and clears the queue and persisted current track. Search, saving, library and updater remain unchanged. Real Android build and authenticated live acceptance pending.
 
 ## Version 0.2.16
 

@@ -2,7 +2,9 @@ package com.musichub.recommendations
 
 import android.content.Context
 import android.os.SystemClock
+import com.musichub.core.HomeContinuation
 import com.musichub.core.HomeException
+import com.musichub.core.appendHomeTracks
 import com.musichub.core.HomeFailure
 import com.musichub.core.Track
 import com.musichub.core.youtubeSessionHeader
@@ -24,7 +26,11 @@ data class HomeRecommendationsUi(
     val failure: HomeFailure? = null,
     val accountFailure: HomeFailure? = null,
     val profile: YouTubeProfile? = null,
-    val profileLoading: Boolean = false
+    val profileLoading: Boolean = false,
+    val loadingMore: Boolean = false,
+    val hasMore: Boolean = false,
+    val moreFailure: HomeFailure? = null,
+    val feedVersion: Long = 0
 )
 
 /** All state and entry points are owned by the ViewModel/main dispatcher. */
@@ -49,6 +55,10 @@ class HomeRecommendationsController internal constructor(context: Context, priva
     private var lastProfileAttempt: Long? = null
     private var lastAttempt: Long? = null
     private var visible = false
+    private var bootstrap: InnerTubeBootstrap? = null
+    private var cursor: HomeContinuation? = null
+    private val consumedTokens = mutableSetOf<String>()
+    private var feedVersion = 0L
 
     fun setVisible(show: Boolean) {
         visible = show
@@ -56,33 +66,93 @@ class HomeRecommendationsController internal constructor(context: Context, priva
             if (request?.isActive == true) {
                 request?.cancel()
                 request = null
-                lastAttempt = null
-                _state.value = _state.value.copy(busy = false)
+                if (!_state.value.loadingMore) lastAttempt = null
+                _state.value = _state.value.copy(busy = false, loadingMore = false)
             }
             return
         }
         val elapsed = lastAttempt?.let { SystemClock.elapsedRealtime() - it }
-        if (elapsed == null || elapsed >= 5 * 60 * 1000L) refresh()
+        if (elapsed == null || (_state.value.tracks.isEmpty() && elapsed >= 5 * 60 * 1000L)) refresh()
     }
 
     fun refresh() {
         val previous = _state.value
         if (!visible || !previous.linked || previous.busy) return
+        request?.cancel()
         lastAttempt = SystemClock.elapsedRealtime()
-        _state.value = previous.copy(busy = true, failure = null, accountFailure = null)
+        _state.value = previous.copy(busy = true, loadingMore = false, failure = null, accountFailure = null,
+            moreFailure = null)
         request = scope.launch {
             try {
-                val tracks = withContext(Dispatchers.IO) { client.tracks(store.read()) }
+                val result = withContext(Dispatchers.IO) { client.firstPage(store.read()) }
                 ensureActive()
-                diagnostics.log("youtube.home.loaded", mapOf("tracks" to tracks.size.toLong()))
-                _state.value = _state.value.copy(busy = false, tracks = tracks, failure = null)
+                diagnostics.log("youtube.home.loaded", mapOf("tracks" to result.page.tracks.size.toLong(),
+                    "hasMore" to if (result.page.continuation != null) 1L else 0L))
+                applyInitial(result, _state.value)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
                 ensureActive()
                 val problem = failure(error)
                 diagnostics.log("youtube.home.failed", labels = mapOf("failure" to problem.name))
-                _state.value = _state.value.copy(busy = false, tracks = emptyList(), failure = problem)
+                clearPagination()
+                _state.value = _state.value.copy(busy = false, tracks = emptyList(), failure = problem, hasMore = false)
+            }
+        }
+    }
+
+    private fun clearPagination() {
+        bootstrap = null
+        cursor = null
+        consumedTokens.clear()
+    }
+
+    private fun applyInitial(result: InitialHome, previous: HomeRecommendationsUi) {
+        clearPagination()
+        bootstrap = result.session
+        cursor = result.page.continuation.takeIf { bootstrap != null }
+        _state.value = previous.copy(linked = true, busy = false, tracks = result.page.tracks,
+            failure = null, accountFailure = null, loadingMore = false, moreFailure = null,
+            hasMore = cursor != null, feedVersion = ++feedVersion)
+    }
+
+    fun loadMore(retry: Boolean = false) {
+        val previous = _state.value
+        val session = bootstrap ?: return
+        if (!visible || !previous.linked || previous.busy || previous.loadingMore || cursor == null ||
+            (!retry && previous.moreFailure != null)) return
+        _state.value = previous.copy(loadingMore = true, moreFailure = null)
+        request = scope.launch {
+            try {
+                // Pages can consist entirely of ads, playlists or duplicate videos.
+                // Follow a few such cursors, but don't let an empty feed trigger an endless loop.
+                val header = withContext(Dispatchers.IO) { store.read() }
+                repeat(4) {
+                    val current = cursor ?: return@repeat
+                    val page = withContext(Dispatchers.IO) { client.nextPage(header, session, current) }
+                    ensureActive()
+                    val existing = _state.value.tracks
+                    val merged = appendHomeTracks(existing, page.tracks)
+                    consumedTokens.add(current.token)
+                    cursor = page.continuation?.takeUnless { it.token in consumedTokens }
+                    val added = merged.size - existing.size
+                    diagnostics.log("youtube.home.continued", mapOf("added" to added.toLong(),
+                        "total" to merged.size.toLong(), "hasMore" to if (cursor != null) 1L else 0L))
+                    _state.value = _state.value.copy(tracks = merged, hasMore = cursor != null)
+                    if (added > 0 || cursor == null) {
+                        _state.value = _state.value.copy(loadingMore = false)
+                        return@launch
+                    }
+                }
+                val problem = HomeFailure.UNSUPPORTED.takeIf { cursor != null }
+                _state.value = _state.value.copy(loadingMore = false, moreFailure = problem)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                ensureActive()
+                val problem = failure(error)
+                diagnostics.log("youtube.home.continuation.failed", labels = mapOf("failure" to problem.name))
+                _state.value = _state.value.copy(loadingMore = false, moreFailure = problem)
             }
         }
     }
@@ -97,8 +167,10 @@ class HomeRecommendationsController internal constructor(context: Context, priva
     }
 
     fun connectSession(cookie: String, onConnected: () -> Unit): Boolean {
-        val previous = _state.value.copy(profileLoading = false)
+        val previous = _state.value.copy(profileLoading = false, loadingMore = false)
         if (previous.busy) return false
+        request?.cancel()
+        request = null
         profileRequest?.cancel()
         profileRequest = null
         lastProfileAttempt = null
@@ -106,9 +178,9 @@ class HomeRecommendationsController internal constructor(context: Context, priva
         diagnostics.log("youtube.home.link.begin")
         scope.launch {
             try {
-                val tracks = withContext(Dispatchers.IO) {
+                val result = withContext(Dispatchers.IO) {
                     val header = youtubeSessionHeader(cookie)
-                    val result = client.tracks(header)
+                    val result = client.firstPage(header)
                     ensureActive()
                     // Invalidate the prior identity before replacing the session.
                     if (!profilePreferences.edit().clear().commit()) throw HomeException(HomeFailure.STORAGE)
@@ -117,8 +189,8 @@ class HomeRecommendationsController internal constructor(context: Context, priva
                 }
                 ensureActive()
                 lastAttempt = SystemClock.elapsedRealtime()
-                diagnostics.log("youtube.home.linked", mapOf("tracks" to tracks.size.toLong()))
-                _state.value = HomeRecommendationsUi(linked = true, tracks = tracks)
+                diagnostics.log("youtube.home.linked", mapOf("tracks" to result.page.tracks.size.toLong()))
+                applyInitial(result, HomeRecommendationsUi(linked = true))
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -142,6 +214,7 @@ class HomeRecommendationsController internal constructor(context: Context, priva
         request?.cancel()
         request = null
         lastAttempt = null
+        clearPagination()
         _state.value = HomeRecommendationsUi(busy = true)
         scope.launch {
             try {

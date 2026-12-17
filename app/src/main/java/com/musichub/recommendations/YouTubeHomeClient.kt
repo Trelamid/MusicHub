@@ -2,7 +2,8 @@ package com.musichub.recommendations
 
 import com.musichub.core.HomeException
 import com.musichub.core.HomeFailure
-import com.musichub.core.Track
+import com.musichub.core.HomeFeedPage
+import com.musichub.core.HomeContinuation
 import com.musichub.core.YOUTUBE_HOME_MAX_BYTES
 import com.musichub.core.youtubeSessionHeader
 import com.musichub.network.consume
@@ -19,6 +20,8 @@ import java.io.InputStream
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.coroutineContext
 
+internal class InitialHome(val page: HomeFeedPage, val session: InnerTubeBootstrap?)
+
 /** The supplied session is used only for read-only requests to www.youtube.com. */
 internal class YouTubeHomeClient(
     private val onResponse: (String, Int, String?, Long, String?) -> Unit = { _, _, _, _, _ -> },
@@ -33,27 +36,57 @@ internal class YouTubeHomeClient(
         .callTimeout(20, TimeUnit.SECONDS)
         .build()
 
-    suspend fun tracks(header: String): List<Track> = try {
+    suspend fun firstPage(header: String): InitialHome = homeRequest {
         val cookie = youtubeSessionHeader(header)
         val html = read(Request.Builder().url("$YOUTUBE_ORIGIN/").header("Accept", "text/html")
             .header("User-Agent", YOUTUBE_WEB_USER_AGENT).header("Cookie", cookie).build(), "html")
         coroutineContext.ensureActive()
         val initial = parseInitialHome(html)
-        if (initial != null) initial else {
-            val session = try { parseInnerTubeBootstrap(html) } catch (error: Exception) {
-                onParseFailure("bootstrap", error.javaClass.simpleName + (if (error is HomeException) ": " + error.failure.name else ""))
-                if (error is CancellationException || error is HomeException) throw error
+        // The initial HTML feed must still work even if a later page cannot be requested.
+        val session = if (initial != null && initial.continuation == null) null else try {
+            parseInnerTubeBootstrap(html)
+        } catch (error: Exception) {
+            reportFailure("bootstrap", error)
+            if (error is CancellationException) throw error
+            if (initial == null) {
+                if (error is HomeException) throw error
                 throw HomeException(HomeFailure.UNSUPPORTED)
             }
-            val request = innerTubeRequest(cookie, session, "browse", JSONObject(session.body))
+            null
+        }
+        if (initial != null) {
+            InitialHome(if (session == null) initial.copy(continuation = null) else initial, session)
+        } else {
+            val bootstrap = session ?: throw HomeException(HomeFailure.UNSUPPORTED)
+            val request = innerTubeRequest(cookie, bootstrap, "browse", JSONObject(bootstrap.body))
             val response = read(request, "json")
             coroutineContext.ensureActive()
-            try { parseInnerTubeHome(response) } catch (error: Exception) {
-                onParseFailure("home", error.javaClass.simpleName + (if (error is HomeException) ": " + error.failure.name else ""))
-                if (error is CancellationException || error is HomeException) throw error
-                throw HomeException(HomeFailure.UNSUPPORTED)
-            }
+            InitialHome(parseResponse("home") { parseInnerTubeHome(response) }, bootstrap)
         }
+    }
+
+    suspend fun nextPage(header: String, session: InnerTubeBootstrap, cursor: HomeContinuation): HomeFeedPage = homeRequest {
+        val cookie = youtubeSessionHeader(header)
+        val request = innerTubeRequest(cookie, session, "browse", continuationBody(session, cursor))
+        val response = read(request, "continuation", subtype = "json")
+        coroutineContext.ensureActive()
+        parseResponse("continuation") { parseInnerTubeContinuation(response, cursor) }
+    }
+
+    private fun reportFailure(stage: String, error: Exception) {
+        onParseFailure(stage, error.javaClass.simpleName + (if (error is HomeException) ": " + error.failure.name else ""))
+    }
+
+    private inline fun <T> parseResponse(stage: String, action: () -> T): T = try {
+        action()
+    } catch (error: Exception) {
+        reportFailure(stage, error)
+        if (error is CancellationException || error is HomeException) throw error
+        throw HomeException(HomeFailure.UNSUPPORTED)
+    }
+
+    private suspend fun <T> homeRequest(action: suspend () -> T): T = try {
+        action()
     } catch (error: CancellationException) {
         throw error
     } catch (error: HomeException) {

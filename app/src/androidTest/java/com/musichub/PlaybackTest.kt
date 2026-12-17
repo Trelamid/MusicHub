@@ -12,6 +12,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.musichub.core.Track
 import com.musichub.player.PlaybackService
 import com.musichub.player.mediaItem
+import com.musichub.ui.dismissPlayback
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -93,6 +94,18 @@ class PlaybackTest {
                         await("Queue did not stop at end") {
                             controller.playbackState == Player.STATE_ENDED && !controller.playWhenReady
                         }
+
+                        main {
+                            controller.seekTo(0, 0)
+                            controller.play()
+                        }
+                        await("Local audio did not restart") { controller.isPlaying }
+                        main { controller.dismissPlayback() }
+                        await("Dismiss did not clear the current track and stop playback") {
+                            controller.mediaItemCount == 0 && controller.currentMediaItem == null &&
+                                !controller.playWhenReady && !controller.isPlaying
+                        }
+                        assertEquals(emptyList<Track>(), runBlocking { app.playerStore.load().queue })
                     } finally {
                         main {
                             controller.pause()

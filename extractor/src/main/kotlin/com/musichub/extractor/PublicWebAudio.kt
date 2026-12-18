@@ -20,7 +20,8 @@ import java.util.concurrent.CancellationException
 import java.util.concurrent.TimeUnit
 
 /** Reads an anonymous watch page, never using account cookies or restricted responses. */
-internal class PublicWebAudio(sharedClient: OkHttpClient) {
+internal class PublicWebAudio(sharedClient: OkHttpClient,
+                              private val observe: (String, Map<String, Long>, Map<String, String>, Throwable?) -> Unit = { _, _, _, _ -> }) {
     private val client = sharedClient.newBuilder()
         .followRedirects(false)
         .followSslRedirects(false)
@@ -52,7 +53,7 @@ internal class PublicWebAudio(sharedClient: OkHttpClient) {
             }
             output.toString(Charsets.UTF_8.name())
         }
-        return parsePublicWebAudio(id, html) { format -> resolveUrl(id, format) }
+        return parsePublicWebAudio(id, html, observe) { format -> resolveUrl(id, format) }
     }
 
     private fun resolveUrl(id: String, format: JsonObject): String? {
@@ -78,11 +79,15 @@ internal class PublicWebAudio(sharedClient: OkHttpClient) {
 }
 
 internal fun parsePublicWebAudio(id: String, html: String,
+                                 observe: (String, Map<String, Long>, Map<String, String>, Throwable?) -> Unit = { _, _, _, _ -> },
                                  resolveUrl: (JsonObject) -> String?): AudioSource {
     val json = publicPlayerJson(html) ?: throw WebAudioException(WebFallbackStage.NO_RESPONSE)
     val response = JsonParser.`object`().from(json)
     val details = response.getObject("videoDetails")
     val status = response.getObject("playabilityStatus").getString("status")
+    observe("audio.web.playability", emptyMap(), mapOf("status" to (status?.takeIf {
+        it in setOf("OK", "UNPLAYABLE", "ERROR", "LOGIN_REQUIRED", "LIVE_STREAM_OFFLINE")
+    } ?: "UNKNOWN")), null)
     if (!isPublicWebResponse(id, details.getString("videoId"), status,
             details.getBoolean("isPrivate"), details.getBoolean("isLiveContent") ||
                 details.getBoolean("isLive") || details.getBoolean("isUpcoming")))
@@ -99,7 +104,10 @@ internal fun parsePublicWebAudio(id: String, html: String,
                 format.getLong("width", 0) == 0L && format.getLong("height", 0) == 0L &&
                 format.getLong("fps", 0) == 0L && bitrate(format) > 0
         }.sortedByDescending(::bitrate)
+    observe("audio.web.streams", mapOf("count" to candidates.size.toLong()), emptyMap(), null)
     for (format in candidates) {
+        val numbers = mapOf("itag" to format.getLong("itag", -1), "bitrateBps" to bitrate(format))
+        observe("audio.web.stream", numbers, emptyMap(), null)
         try {
             val url = resolveUrl(format) ?: continue
             val length = format.getString("contentLength")?.toLongOrNull()
@@ -110,7 +118,8 @@ internal fun parsePublicWebAudio(id: String, html: String,
         } catch (error: InterruptedException) {
             Thread.currentThread().interrupt()
             throw error
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            observe("audio.web.stream.failed", numbers, emptyMap(), error)
             // A malformed or unsupported audio format does not invalidate other formats.
         }
     }

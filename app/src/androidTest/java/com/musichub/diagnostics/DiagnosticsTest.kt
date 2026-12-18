@@ -10,6 +10,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.io.IOException
 import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
@@ -32,13 +33,30 @@ class DiagnosticsTest {
             assertFalse(dump.exists())
             diagnostics.logYouTubeResponse("html", 200, "text/html", 7, "fixture")
             assertFalse(dump.exists())
+            val journal = File(directory, "current.txt")
+            diagnostics.log("playback.started", labels = mapOf("videoId" to "abcdefghijk"))
+            diagnostics.log("http.response", mapOf("status" to 200L))
+            assertFalse(journal.exists())
+            diagnostics.log("playback.failed", mapOf("code" to 2000L, "positionMs" to 42L),
+                mapOf("videoId" to "abcdefghijk", "attemptId" to "hidden"), IOException("secret"))
+            val minimal = journal.readText()
+            assertTrue(minimal.contains("playback.failed"))
+            assertTrue(minimal.contains("code=2000"))
+            assertFalse(minimal.contains("positionMs"))
+            assertFalse(minimal.contains("attemptId"))
+            assertFalse(minimal.contains("IOException"))
             diagnostics.setExtendedLogs(true)
+            diagnostics.log("playback.started", labels = mapOf("attemptId" to "visible"))
+            assertTrue(journal.readText().contains("attemptId=visible"))
             assertTrue(Diagnostics(context).extendedLogs.value)
             diagnostics.logYouTubeResponse("html", 200, "text/html", 7, "fixture")
             assertTrue(dump.readText().contains("fixture"))
             diagnostics.setExtendedLogs(false)
             assertFalse(dump.exists())
             assertFalse(Diagnostics(context).extendedLogs.value)
+            val before = journal.readText()
+            diagnostics.log("playback.started")
+            assertEquals(before, journal.readText())
             diagnostics.logYouTubeResponse("html", 200, "text/html", 7, "fixture")
             assertFalse(dump.exists())
         } finally {

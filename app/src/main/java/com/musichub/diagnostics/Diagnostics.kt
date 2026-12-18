@@ -51,12 +51,23 @@ class Diagnostics(private val context: Context) {
         }
     }
 
+    // Keep only terminal failures in normal mode; transient errors and successful operations are opt-in.
+    private val essentialEvents = setOf(
+        "playback.failed", "download.failed", "library.reconcile.failed",
+        "autosave.failed", "voice.search.failed", "playback.cache.unavailable"
+    )
+
     /** Writes immediately so an export cannot race queued diagnostic writes. */
     fun log(event: String, numbers: Map<String, Long> = emptyMap(),
             labels: Map<String, String> = emptyMap(), error: Throwable? = null) {
+        if (!extendedLogs.value && event !in essentialEvents) return
         synchronized(lock) {
             try {
-                store.append(event, numbers, labels, error)
+                if (extendedLogs.value) store.append(event, numbers, labels, error)
+                else if (event in essentialEvents) store.append(event,
+                    numbers.filterKeys { it == "code" || it == "httpStatus" },
+                    labels.filterKeys { it == "errorCodeName" || it == "reason" || it == "playability" || it == "videoId" },
+                    error = null)
             } catch (failure: Exception) {
                 android.util.Log.e("MusicHub", "Cannot write diagnostics: " + failure.javaClass.simpleName)
             }

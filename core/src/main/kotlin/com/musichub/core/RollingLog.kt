@@ -6,11 +6,33 @@ import java.time.Instant
 
 /** Stores only structured diagnostics; exception messages and request URLs are never recorded. */
 class RollingLog(private val directory: File, maxBytes: Int = 5 * 1024 * 1024) {
-    private val segmentLimit = maxBytes / 2
+    private var segmentLimit = maxBytes / 2
     private val current = File(directory, "current.txt")
     private val previous = File(directory, "previous.txt")
 
     init { require(segmentLimit >= 256) }
+
+    /** Retain the newest complete lines when a smaller limit is selected. */
+    @Synchronized
+    fun resize(maxBytes: Int) {
+        val limit = maxBytes / 2
+        require(limit >= 256)
+        if (limit < segmentLimit || current.length() > limit || previous.length() > limit) {
+            for (file in listOf(previous, current)) {
+                if (file.length() <= limit) continue
+                java.io.RandomAccessFile(file, "r").use { input ->
+                    input.seek(input.length() - limit)
+                    // Skip a partial line, including a possible partial UTF-8 character.
+                    while (input.filePointer < input.length() && input.read() != 10) { }
+                    val tail = ByteArray((input.length() - input.filePointer).toInt())
+                    input.readFully(tail)
+                    // Close the reader before replacing the file.
+                    tail
+                }.let { tail -> file.writeBytes(tail) }
+            }
+        }
+        segmentLimit = limit
+    }
 
     @Synchronized
     fun append(event: String, numbers: Map<String, Long> = emptyMap(),

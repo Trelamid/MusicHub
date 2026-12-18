@@ -51,7 +51,13 @@ class DiagnosticsTest {
             assertTrue(Diagnostics(context).extendedLogs.value)
             diagnostics.logYouTubeResponse("html", 200, "text/html", 7, "fixture")
             assertTrue(dump.readText().contains("fixture"))
+            // Simulate a large journal without thousands of synchronous writes.
+            journal.appendText(("x".repeat(1023) + "\n").repeat(6 * 1024))
+            diagnostics.log("playback.started", labels = mapOf("attemptId" to "latest"))
+            assertTrue(journal.length() > 5L * 1024 * 1024)
             diagnostics.setExtendedLogs(false)
+            assertTrue(journal.length() <= 5L * 1024 * 1024 / 2)
+            assertTrue(journal.readText().contains("attemptId=latest"))
             assertFalse(dump.exists())
             assertFalse(Diagnostics(context).extendedLogs.value)
             val before = journal.readText()

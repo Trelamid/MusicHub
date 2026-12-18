@@ -13,7 +13,6 @@ import java.io.IOException
 
 class Diagnostics(private val context: Context) {
     private val directory = File(context.filesDir, "diagnostics")
-    private val store = RollingLog(directory)
     private val responseDumps = mapOf(
         "html" to File(directory, "youtube-home-html.txt"),
         "json" to File(directory, "youtube-home-json.txt"),
@@ -26,8 +25,13 @@ class Diagnostics(private val context: Context) {
     private val preferences = context.getSharedPreferences("diagnostics", Context.MODE_PRIVATE)
     private val _extendedLogs = MutableStateFlow(preferences.getBoolean("extended_logs", false))
     val extendedLogs = _extendedLogs.asStateFlow()
+    private fun journalLimit(extended: Boolean) = (if (extended) 50 else 5) * 1024 * 1024
+    private val store = RollingLog(directory, journalLimit(extendedLogs.value))
 
     init {
+        try { store.resize(journalLimit(extendedLogs.value)) } catch (_: IOException) {
+            android.util.Log.e("MusicHub", "Cannot resize diagnostics")
+        }
         if (!extendedLogs.value) {
             try { clearResponseDumps() } catch (_: IOException) {
                 android.util.Log.e("MusicHub", "Cannot clear old response diagnostics")
@@ -39,6 +43,7 @@ class Diagnostics(private val context: Context) {
         synchronized(lock) {
             if (!preferences.edit().putBoolean("extended_logs", enabled).commit())
                 throw IOException("Cannot save diagnostics settings")
+            store.resize(journalLimit(enabled))
             _extendedLogs.value = enabled
             if (!enabled) clearResponseDumps()
             Unit
@@ -123,6 +128,7 @@ class Diagnostics(private val context: Context) {
                 it.write(("diagnosticsDirectory=" + directory.absolutePath + "\n").toByteArray(Charsets.UTF_8))
                 val snapshot = store.snapshot()
                 it.write(("extendedLogs=" + extendedLogs.value + "\n").toByteArray(Charsets.UTF_8))
+                it.write(("structuredLogLimitBytes=" + journalLimit(extendedLogs.value) + "\n").toByteArray(Charsets.UTF_8))
                 it.write(("structuredLogBytes=" + snapshot.size + "\n\n").toByteArray(Charsets.UTF_8))
                 if (snapshot.isNotEmpty()) it.write(snapshot)
                 else it.write("[NO STRUCTURED EVENTS RECORDED]\n".toByteArray(Charsets.UTF_8))

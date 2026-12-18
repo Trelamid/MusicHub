@@ -19,6 +19,19 @@ class RollingLogTest {
         assertEquals(0, log.snapshot().size)
     }
 
+    @Test fun resizingPreservesRecentEntriesAndEnforcesSmallerLimit() = inDirectory { directory ->
+        val log = RollingLog(directory, 1024)
+        log.resize(8192)
+        repeat(100) { log.append("event", mapOf("seq" to it.toLong())) }
+        assertTrue(log.snapshot().size > 1024)
+        log.resize(1024)
+        assertTrue(directory.listFiles()!!.sumOf { it.length() } <= 1024)
+        assertTrue(log.snapshot().toString(Charsets.UTF_8).contains("seq=99"))
+        log.append("event", mapOf("seq" to 100L))
+        assertTrue(log.snapshot().toString(Charsets.UTF_8).contains("seq=100"))
+        assertTrue(directory.listFiles()!!.sumOf { it.length() } <= 1024)
+    }
+
     @Test fun neverStoresExceptionMessages() = inDirectory { directory ->
         val log = RollingLog(directory)
         val error = IllegalStateException("https://example.test/?token=PRIVATE_TOKEN", java.io.IOException("Cookie: SECRET"))

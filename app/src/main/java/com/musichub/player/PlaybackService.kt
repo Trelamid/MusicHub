@@ -81,7 +81,7 @@ class PlaybackService : MediaSessionService() {
             captureExtended = { musicHub.diagnostics.extendedLogs.value },
             onResponse = { stage, status, contentType, length, body ->
                 musicHub.diagnostics.log("voice.search.response",
-                    mapOf("loadId" to loadEventInfo.loadTaskId, "httpStatus" to status.toLong(), "declaredBytes" to length),
+                    mapOf("httpStatus" to status.toLong(), "declaredBytes" to length),
                     mapOf("stage" to stage, "contentType" to (contentType ?: "unknown").take(100)))
                 if (body != null) musicHub.diagnostics.logYouTubeResponse(
                     "voice-$stage", status, contentType, length, body)

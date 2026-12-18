@@ -68,6 +68,7 @@ class PlaybackService : MediaSessionService() {
     private val attempts = ConcurrentHashMap<String, String>()
     private fun attempt(id: String) = attempts.getOrPut(id) { UUID.randomUUID().toString() }
     private var selectedId: String? = null
+    private val refreshedSources = mutableSetOf<String>()
     private fun trace(id: String?) = if (id != null && isTrackId(id))
         mapOf("videoId" to id, "attemptId" to attempt(id)) else emptyMap()
 
@@ -127,7 +128,9 @@ class PlaybackService : MediaSessionService() {
         }
         val loadPolicy = object : DefaultLoadErrorHandlingPolicy() {
             override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
-                val delay = if (loadErrorInfo.exception.audioAccessFailure() != null) C.TIME_UNSET
+                val status = loadErrorInfo.exception.audioHttpStatus()
+                val delay = if (loadErrorInfo.exception.audioAccessFailure() != null ||
+                    status?.let { it in STALE_AUDIO_STATUSES } == true) C.TIME_UNSET
                     else super.getRetryDelayMsFor(loadErrorInfo)
                 val uri = loadErrorInfo.loadEventInfo.dataSpec.uri
                 val id = if (uri.scheme == "musichub") uri.lastPathSegment else null
@@ -181,6 +184,8 @@ class PlaybackService : MediaSessionService() {
                     if (selectedId != id || reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) {
                         attempts[id] = UUID.randomUUID().toString()
                     }
+                    if (selectedId != id || reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT)
+                        refreshedSources.clear()
                     selectedId = id
                     if (attempts.size > 128) attempts.keys.filter { it != id }.take(64).forEach { attempts.remove(it) }
                     val title = if (musicHub.diagnostics.extendedLogs.value)
@@ -210,11 +215,24 @@ class PlaybackService : MediaSessionService() {
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                val trackId = player.currentMediaItem?.mediaId
+                val status = error.audioHttpStatus()
+                if (trackId != null && status != null && status in STALE_AUDIO_STATUSES &&
+                    refreshedSources.add(trackId)) {
+                    YouTube.invalidate(trackId)
+                    musicHub.diagnostics.log("playback.source.refresh", mapOf(
+                        "httpStatus" to status.toLong(), "positionMs" to player.currentPosition.coerceAtLeast(0)),
+                        trace(trackId), error)
+                    val resume = player.playWhenReady
+                    player.prepare()
+                    if (resume) player.play()
+                    return
+                }
                 musicHub.diagnostics.log("playback.failed", mapOf("code" to error.errorCode.toLong(),
-                    "positionMs" to player.currentPosition), trace(player.currentMediaItem?.mediaId) +
-                    mapOf("errorCodeName" to error.errorCodeName) + error.audioAccessFailure()?.labels().orEmpty(), error)
-                player.currentMediaItem?.mediaId?.let(YouTube::invalidate)
-                player.currentMediaItem?.mediaId?.let { attempts.remove(it) }
+                    "positionMs" to player.currentPosition, "httpStatus" to (status?.toLong() ?: -1L)),
+                    trace(trackId) + mapOf("errorCodeName" to error.errorCodeName) + error.audioAccessFailure()?.labels().orEmpty(), error)
+                trackId?.let(YouTube::invalidate)
+                trackId?.let { attempts.remove(it) }
                 player.pause()
             }
 
@@ -356,4 +374,16 @@ class PlaybackService : MediaSessionService() {
         }
         return future
     }
+}
+
+private val STALE_AUDIO_STATUSES = setOf(403, 404, 410)
+
+private fun Throwable.audioHttpStatus(): Int? {
+    var cause: Throwable? = this
+    repeat(12) {
+        val error = cause ?: return null
+        if (error is HttpDataSource.InvalidResponseCodeException) return error.responseCode
+        cause = error.cause?.takeUnless { it === error }
+    }
+    return null
 }

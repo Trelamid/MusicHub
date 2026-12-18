@@ -8,7 +8,9 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.musichub.core.SearchPage
-import com.musichub.core.SearchPager
+import com.musichub.core.SearchSession
+import com.musichub.core.HomeException
+import com.musichub.core.HomeFailure
 import com.musichub.core.Track
 import com.musichub.core.TrackSort
 import com.musichub.core.isTrackId
@@ -25,6 +27,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -33,6 +37,7 @@ sealed interface SearchState {
     data object Loading : SearchState
     data object Offline : SearchState
     data object Failed : SearchState
+    data object AccountRejected : SearchState
     data class Results(val page: SearchPage, val loading: Boolean = false) : SearchState
 }
 
@@ -45,7 +50,8 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     internal val updates = app.updates
     val recommendations = HomeRecommendationsController(application, viewModelScope, app.diagnostics)
     private var searchJob: Job? = null
-    private var searchSession: SearchPager<*>? = null
+    private var searchSession: SearchSession? = null
+    private var selectedSearchAccount = recommendations.searchAccount.value
     private var submittedQuery = ""
     private val _search = MutableStateFlow<SearchState>(SearchState.Initial)
     val search = _search.asStateFlow()
@@ -61,6 +67,20 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private var sharedTrackSequence = 0L
     private val _sharedTrack = MutableStateFlow<SharedTrackOpen?>(null)
     val sharedTrack = _sharedTrack.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            recommendations.searchAccount.collect { account ->
+                if (account != selectedSearchAccount) {
+                    selectedSearchAccount = account
+                    searchJob?.cancel()
+                    searchSession = null
+                    submittedQuery = ""
+                    _search.value = SearchState.Initial
+                }
+            }
+        }
+    }
 
     fun openSharedTrack(id: String) {
         if (!isTrackId(id)) { invalidSharedLink(); return }
@@ -104,6 +124,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     fun search(query: String, size: Int) {
         searchJob?.cancel()
         searchSession = null
+        selectedSearchAccount = recommendations.searchAccount.value
         submittedQuery = query.trim()
         if (submittedQuery.isEmpty()) {
             _search.value = SearchState.Initial
@@ -114,12 +135,21 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             app.diagnostics.log("search.offline")
             return
         }
-        searchSession = YouTube.searchSession(submittedQuery)
+        searchSession = if (selectedSearchAccount.linked) {
+            recommendations.personalizedSearchSession(submittedQuery, selectedSearchAccount)
+        } else {
+            val pager = YouTube.searchSession(submittedQuery)
+            SearchSession { index, pageSize ->
+                val context = coroutineContext
+                pager.page(index, pageSize) { context.ensureActive() }
+            }
+        }
         loadPage(0, searchPageSize(size), retain = false)
     }
 
     fun retrySearch(query: String, size: Int) {
-        if (searchSession != null && submittedQuery == query.trim())
+        if (searchSession != null && submittedQuery == query.trim() &&
+            selectedSearchAccount == recommendations.searchAccount.value)
             loadPage(0, searchPageSize(size), retain = false)
         else search(query, size)
     }
@@ -132,25 +162,34 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun loadPage(index: Int, size: Int, retain: Boolean = true) {
         val session = searchSession ?: return
+        val account = selectedSearchAccount
+        if (account != recommendations.searchAccount.value) return
+        val backend = if (account.linked) "innertube" else "newpipe"
         searchJob?.cancel()
         val previous = (_search.value as? SearchState.Results)?.takeIf { retain && it.page.size == size }
         _search.value = previous?.copy(loading = true) ?: SearchState.Loading
         searchJob = viewModelScope.launch {
             val started = android.os.SystemClock.elapsedRealtime()
             try {
-                val page = withContext(Dispatchers.IO) { session.page(index, size) { ensureActive() } }
+                val page = withContext(Dispatchers.IO) { session.page(index, size) }
+                ensureActive()
+                if (account != recommendations.searchAccount.value) return@launch
                 _search.value = SearchState.Results(page)
                 app.diagnostics.log("search.completed", mapOf("results" to page.tracks.size.toLong(),
                     "page" to (page.index + 1).toLong(), "pageSize" to size.toLong(),
-                    "elapsedMs" to android.os.SystemClock.elapsedRealtime() - started))
+                    "elapsedMs" to android.os.SystemClock.elapsedRealtime() - started), labels = mapOf("backend" to backend))
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
                 ensureActive()
+                if (account != recommendations.searchAccount.value) return@launch
+                val failure = (error as? HomeException)?.failure
                 app.diagnostics.log("search.failed",
                     mapOf("page" to (index + 1).toLong(), "elapsedMs" to android.os.SystemClock.elapsedRealtime() - started),
-                    error = error)
-                if (previous != null) {
+                    labels = mapOf("backend" to backend, "failure" to (failure?.name ?: "unknown")), error = error)
+                if (account.linked && failure in setOf(HomeFailure.SESSION_REJECTED, HomeFailure.INVALID_SESSION)) {
+                    _search.value = SearchState.AccountRejected
+                } else if (previous != null) {
                     _search.value = previous.copy(loading = false)
                     _message.value = if (online()) "Не удалось загрузить страницу" else "Нет подключения к интернету"
                 } else {

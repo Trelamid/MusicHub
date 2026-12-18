@@ -141,11 +141,7 @@ private fun parseHomeItems(items: List<*>, targetId: String?, grid: Map<*, *> = 
     val tracks = items.asSequence().mapNotNull { item ->
         // Only top-level recommended videos, not advertisements, shelves, Shorts or playlists.
         val content = item.obj().at("richItemRenderer", "content").obj()
-        when {
-            content.containsKey("videoRenderer") -> legacyHomeTrack(content["videoRenderer"].obj())
-            content.containsKey("lockupViewModel") -> lockupHomeTrack(content["lockupViewModel"].obj())
-            else -> null
-        }
+        youtubeVideoTrack(content)
     }.distinctBy(Track::id).toList()
     val nextCursor = items.asReversed().firstNotNullOfOrNull { item ->
         val renderer = item.obj()["continuationItemRenderer"].obj()
@@ -171,6 +167,13 @@ private fun cursor(token: Any?, tracking: Any?, targetId: String?): HomeContinua
 /** Keep the original order across responses and skip IDs already present in the feed. */
 fun appendHomeTracks(existing: List<Track>, added: List<Track>): List<Track> =
     (existing + added).distinctBy(Track::id)
+
+/** Shared video metadata decoder for top-level home and search results. */
+internal fun youtubeVideoTrack(content: Map<*, *>): Track? = when {
+    content.containsKey("videoRenderer") -> legacyHomeTrack(content["videoRenderer"].obj())
+    content.containsKey("lockupViewModel") -> lockupHomeTrack(content["lockupViewModel"].obj())
+    else -> null
+}
 
 private fun legacyHomeTrack(video: Map<*, *>): Track? {
     if (video.containsKey("upcomingEventData") || video.at("navigationEndpoint", "reelWatchEndpoint") != null ||

@@ -106,7 +106,7 @@ internal fun continuationBody(session: InnerTubeBootstrap, cursor: HomeContinuat
     return JSONObject().put("context", context).put("continuation", cursor.token)
 }
 
-private fun JSONObject.toMap(): Map<String, Any?> = keys().asSequence().associateWith { jsonValue(get(it)) }
+internal fun JSONObject.toMap(): Map<String, Any?> = keys().asSequence().associateWith { jsonValue(get(it)) }
 private fun jsonValue(value: Any?): Any? = when (value) {
     JSONObject.NULL -> null
     is JSONObject -> value.toMap()

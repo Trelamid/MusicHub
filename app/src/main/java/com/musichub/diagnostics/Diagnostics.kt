@@ -18,6 +18,8 @@ class Diagnostics(private val context: Context) {
         "html" to File(directory, "youtube-home-html.txt"),
         "json" to File(directory, "youtube-home-json.txt"),
         "continuation" to File(directory, "youtube-home-continuation.txt"),
+        "search" to File(directory, "youtube-search.json.txt"),
+        "search-continuation" to File(directory, "youtube-search-continuation.json.txt"),
         "other" to File(directory, "youtube-home-other.txt")
     )
     private val lock = Any()
@@ -87,7 +89,7 @@ class Diagnostics(private val context: Context) {
     }
 
     private fun redactResponse(value: String): String {
-        val keyValue = Regex("""(?i)("(?:access_token|refresh_token|id_token|identityToken|authorization|cookie|set-cookie|sapisid|login_info|__secure-[0-9]papisid|xsrf_token|csrf_token|sessionToken|DATASYNC_ID|DELEGATED_SESSION_ID|visitorData|VISITOR_DATA|USER_ACCOUNT_NAME|continuation|token|clickTrackingParams)"\s*:\s*")([^"]*)(")""")
+        val keyValue = Regex("""(?i)("(?:access_token|refresh_token|id_token|identityToken|authorization|cookie|set-cookie|sapisid|login_info|__secure-[0-9]papisid|xsrf_token|csrf_token|sessionToken|DATASYNC_ID|DELEGATED_SESSION_ID|visitorData|VISITOR_DATA|USER_ACCOUNT_NAME|continuation|token|clickTrackingParams|query|searchQuery|search_query)"\s*:\s*")([^"]*)(")""")
         val cookieValue = Regex("""(?i)(SAPISID|LOGIN_INFO|__Secure-[0-9]PAPISID)=([^;\s"']+)""")
         return keyValue.replace(value) { match ->
             match.groupValues[1] + "[REDACTED]" + match.groupValues[3]
@@ -114,7 +116,8 @@ class Diagnostics(private val context: Context) {
                 if (snapshot.isNotEmpty()) it.write(snapshot)
                 else it.write("[NO STRUCTURED EVENTS RECORDED]\n".toByteArray(Charsets.UTF_8))
                 if (extendedLogs.value) responseDumps.forEach { (stage, file) ->
-                    it.write(("\n--- YOUTUBE HOME " + stage.uppercase() + " RESPONSE ---\n").toByteArray(Charsets.UTF_8))
+                    val section = if (stage.startsWith("search")) "YOUTUBE " else "YOUTUBE HOME "
+                    it.write(("\n--- " + section + stage.uppercase() + " RESPONSE ---\n").toByteArray(Charsets.UTF_8))
                     if (file.isFile) {
                         it.write(("fileBytes=" + file.length() + "\n").toByteArray(Charsets.UTF_8))
                         it.write(file.readBytes())

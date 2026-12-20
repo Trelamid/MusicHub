@@ -5,7 +5,7 @@ import java.util.Locale
 
 enum class AccessStatus { OK, UNPLAYABLE, ERROR, LOGIN_REQUIRED, LIVE_STREAM_OFFLINE, UNKNOWN }
 enum class AccessReason {
-    UNAVAILABLE, APP_REJECTED, REGION, AGE, PRIVATE, PREMIUM, PAID, ACCOUNT, BOT, LOGIN, TEMPORARY, NO_DIRECT_AUDIO, UNSUPPORTED_TRANSPORT, WEB_NO_RESPONSE, WEB_UNSUPPORTED, WEB_FAILED, UNKNOWN
+    UNAVAILABLE, APP_REJECTED, REGION, AGE, PRIVATE, PREMIUM, PAID, ACCOUNT, BOT, LOGIN, TEMPORARY, NO_DIRECT_AUDIO, UNSUPPORTED_TRANSPORT, SABR_PROTOCOL, SABR_ACCESS_DENIED, WEB_NO_RESPONSE, WEB_UNSUPPORTED, WEB_FAILED, UNKNOWN
 }
 
 data class AudioAccessFailure(val status: AccessStatus, val reason: AccessReason) {
@@ -48,6 +48,9 @@ fun Throwable.audioAccessFailure(): AudioAccessFailure? {
         if (error is AudioAccessException) return error.failure
         if (error is UnsupportedAudioDeliveryException)
             return AudioAccessFailure(AccessStatus.OK, AccessReason.UNSUPPORTED_TRANSPORT)
+        if (error is SabrProtocolException)
+            return AudioAccessFailure(AccessStatus.OK,
+                if (error.denied) AccessReason.SABR_ACCESS_DENIED else AccessReason.SABR_PROTOCOL)
         if (error is WebAudioException) return when (error.stage) {
             WebFallbackStage.NO_DIRECT_AUDIO -> AudioAccessFailure(AccessStatus.OK, AccessReason.NO_DIRECT_AUDIO)
             WebFallbackStage.NO_RESPONSE -> AudioAccessFailure(AccessStatus.UNKNOWN, AccessReason.WEB_NO_RESPONSE)

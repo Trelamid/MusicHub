@@ -253,6 +253,10 @@ class PlaybackService : MediaSessionService() {
                 when {
                     resolutionFailure == AudioResolutionFailure.BOT || failure?.reason == com.musichub.core.AccessReason.BOT ->
                         musicHub.playbackNotice.tryEmit("YouTube отклонил запрос после повтора. Попробуйте позже.")
+                    failure?.reason == com.musichub.core.AccessReason.SABR_ACCESS_DENIED ->
+                        musicHub.playbackNotice.tryEmit("YouTube отклонил доставку SABR. Откройте видео в YouTube для проверки доступа.")
+                    failure?.reason == com.musichub.core.AccessReason.SABR_PROTOCOL ->
+                        musicHub.playbackNotice.tryEmit("Не удалось обработать поток SABR.")
                     failure?.reason == com.musichub.core.AccessReason.UNSUPPORTED_TRANSPORT ->
                         musicHub.playbackNotice.tryEmit("YouTube предоставил поток с неподдерживаемым протоколом доставки.")
                     resolutionFailure == AudioResolutionFailure.NO_AUDIO_FORMAT || failure?.reason == com.musichub.core.AccessReason.NO_DIRECT_AUDIO ->

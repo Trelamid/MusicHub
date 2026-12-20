@@ -3,6 +3,7 @@ package com.musichub.extractor
 import com.musichub.core.AudioAccessException
 import com.musichub.core.AudioStream
 import com.musichub.core.AudioDelivery
+import com.musichub.core.SabrProtocolException
 import com.musichub.core.WebAudioException
 import com.musichub.core.WebFallbackStage
 import com.musichub.core.classifyAudioAccessFailure
@@ -191,9 +192,10 @@ object YouTube {
                         mapOf("mime" to (url?.queryParameter("mime")?.takeIf { it in setOf("audio/mp4", "audio/webm", "audio/ogg", "audio/mpeg", "audio/aac") } ?: "unknown")))
                     Cached(source, System.nanoTime())
                 } catch (error: Exception) {
-                    diagnostic("audio.extract.failed", mapOf("elapsedMs" to TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)),
+                    if (captureExtendedDiagnostics()) diagnostic("audio.extract.failed", mapOf("elapsedMs" to TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)),
                         (error.audioAccessFailure() ?: classifyAudioAccessFailure(error.javaClass.simpleName, error.message)).labels() +
-                            error.audioResolutionFailure()?.let { mapOf("audioFailure" to it.name) }.orEmpty(), error)
+                            error.audioResolutionFailure()?.let { mapOf("audioFailure" to it.name) }.orEmpty() +
+                            (error.cause as? SabrProtocolException)?.let { mapOf("sabrCategory" to it.category) }.orEmpty(), error)
                     throw error
                 }
             }

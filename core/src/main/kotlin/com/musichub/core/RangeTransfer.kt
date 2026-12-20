@@ -93,7 +93,9 @@ class AudioTransferProgress(private val clockMs: () -> Long) {
     @Synchronized fun headers(status: Int) { state = state.copy(status = status) }
     @Synchronized fun started() { if (state.startedAt == null) state = state.copy(startedAt = clockMs()) }
     @Synchronized fun streams(count: Int) { state = state.copy(streams = count) }
-    @Synchronized fun receive(bytes: Long) { state = state.copy(bytes = state.bytes + bytes, network = state.network + bytes) }
+    @Synchronized fun receive(bytes: Long, networkBytes: Long = bytes) {
+        state = state.copy(bytes = state.bytes + bytes, network = state.network + networkBytes)
+    }
     @Synchronized fun reuse(bytes: Long) { started(); state = state.copy(bytes = state.bytes + bytes, reused = state.reused + bytes) }
     @Synchronized fun rollback(bytes: Long, reused: Long) { state = state.copy(bytes = state.bytes - bytes, reused = state.reused - reused) }
 }

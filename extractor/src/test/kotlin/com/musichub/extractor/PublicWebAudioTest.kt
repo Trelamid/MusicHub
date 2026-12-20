@@ -84,13 +84,20 @@ class PublicWebAudioTest {
     }
 
     @Test fun authenticatedSabrIsDistinguishedFromMissingAudio() {
-        val format = """{"itag":251,"mimeType":"audio/webm","bitrate":128000,"contentLength":"1234"}"""
+        val format = """{"itag":251,"mimeType":"audio/webm","bitrate":128000,"contentLength":"1234","lastModified":"42","approxDurationMs":"1000"}"""
         val endpoint = "https://rr1.googlevideo.com/videoplayback?expire=2000000000"
         val json = """{"playabilityStatus":{"status":"OK"},"videoDetails":{"videoId":"$id"},
+            "playerConfig":{"mediaCommonConfig":{"mediaUstreamerRequestConfig":{"videoPlaybackUstreamerConfig":"AQID"}}},
             "streamingData":{"serverAbrStreamingUrl":"$endpoint","adaptiveFormats":[$format]}}"""
-        val source = parseAuthenticatedWebAudio(id, json) { null }
+        val source = parseAuthenticatedWebAudio(id, json, clientVersion = "2.20261220.00.00") { null }
         val delivery = kotlin.test.assertIs<com.musichub.core.AudioDelivery.Sabr>(source.delivery)
         assertEquals(251L, delivery.formatId)
+        assertEquals(42L, delivery.lastModified)
+        assertEquals(1000L, delivery.durationMs)
+        assertEquals("2.20261220.00.00", delivery.clientVersion)
+        assertFailsWith<com.musichub.core.SabrProtocolException> {
+            parseAuthenticatedWebAudio(id, json) { null }
+        }
         assertEquals(1234L, source.sizeBytes)
         assertEquals(2000000000L, source.expiresAtEpochSeconds)
         assertFailsWith<com.musichub.core.UnsupportedAudioDeliveryException> { source.requireDirectHttp() }

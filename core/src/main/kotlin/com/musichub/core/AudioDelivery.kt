@@ -13,8 +13,20 @@ sealed interface AudioDelivery {
         override fun toString() = "DirectHttp(redacted)"
     }
 
-    /** Descriptor only. A protocol-specific transport is required to read this representation. */
-    data class Sabr(val endpoint: String, val formatId: Long) : AudioDelivery {
+    /** Immutable metadata from one accepted, ordinary VOD player response. */
+    data class Sabr(
+        val endpoint: String,
+        val formatId: Long,
+        val videoId: String,
+        val lastModified: Long,
+        val xtags: String?,
+        val durationMs: Long,
+        val encodedConfig: String,
+        val clientVersion: String,
+        val mimeType: String,
+        val audioTrackId: String? = null,
+        val drc: Boolean = false
+    ) : AudioDelivery {
         override val kind = AudioDeliveryKind.SABR
         override fun toString() = "Sabr(formatId=$formatId)"
     }

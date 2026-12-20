@@ -66,6 +66,8 @@ fun SavePanel(track: Track, saved: SavedTrack?, ready: Boolean, model: MusicView
                     when {
                         report.accessReason == "SESSION_EXPIRED" -> "Сессия YouTube истекла. Переподключите аккаунт."
                         report.accessReason == "BOT" -> "YouTube отклонил запрос после одной повторной попытки."
+                        report.accessReason == "SABR_ACCESS_DENIED" -> "YouTube отклонил доставку SABR. Проверьте доступ в YouTube."
+                        report.accessReason == "SABR_PROTOCOL" -> "Не удалось обработать поток SABR."
                         report.accessReason == "UNSUPPORTED_TRANSPORT" -> "Протокол доставки аудио пока не поддерживается."
                         report.accessReason == "NO_AUDIO_FORMAT" || report.accessReason == "NO_DIRECT_AUDIO" -> "YouTube не предоставил пригодный аудиоформат для этого видео."
                         report.accessReason == "NETWORK" -> "Не удалось получить аудио. Проверьте подключение."
@@ -162,7 +164,11 @@ private fun DownloadDetails(report: DownloadReport, active: Boolean, failed: Boo
         Text(formatBytes(report.bytes) + " / " + if (report.total > 0) formatBytes(report.total) else "—",
             style = MaterialTheme.typography.bodyMedium)
         if (report.strategy.isNotEmpty()) {
-            MetricRow("Режим", if (report.strategy == "range") "Блоки · " + report.streams + " пот." else "Один поток")
+            MetricRow("Режим", when (report.strategy) {
+                "range" -> "Блоки · " + report.streams + " пот."
+                "sabr" -> "SABR · сегменты"
+                else -> "Один поток"
+            })
             MetricRow("Из кэша / ранее скачано", formatBytes(report.reusedBytes))
             MetricRow("Передано по сети", formatBytes(report.networkBytes))
         }

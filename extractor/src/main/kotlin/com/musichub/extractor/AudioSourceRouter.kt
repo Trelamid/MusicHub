@@ -20,7 +20,7 @@ internal data class AudioRequestContext(
     val personalizedRequestsEnabled: Boolean
 )
 
-enum class AudioResolutionFailure { SESSION_EXPIRED, BOT, NO_AUDIO_FORMAT, NETWORK, OTHER }
+enum class AudioResolutionFailure { SESSION_EXPIRED, BOT, NO_AUDIO_FORMAT, NETWORK, SABR_PROTOCOL, SABR_ACCESS_DENIED, OTHER }
 
 class AudioResolutionException(
     val kind: AudioResolutionFailure,
@@ -72,6 +72,8 @@ internal class AudioSourceRouter(
             access?.status == AccessStatus.LOGIN_REQUIRED || access?.reason == AccessReason.LOGIN ->
                 AudioResolutionFailure.SESSION_EXPIRED
             access?.reason == AccessReason.BOT -> AudioResolutionFailure.BOT
+            access?.reason == AccessReason.SABR_PROTOCOL -> AudioResolutionFailure.SABR_PROTOCOL
+            access?.reason == AccessReason.SABR_ACCESS_DENIED -> AudioResolutionFailure.SABR_ACCESS_DENIED
             error is AudioAccessException -> AudioResolutionFailure.OTHER
             error is WebAudioException -> when (error.stage) {
                 WebFallbackStage.NO_DIRECT_AUDIO -> AudioResolutionFailure.NO_AUDIO_FORMAT

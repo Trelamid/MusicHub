@@ -42,6 +42,20 @@ class PublicWebAudioTest {
         }
     }
 
+    @Test fun diagnosticsReportStatusAndCandidateFailureWithoutUrls() {
+        val events = mutableListOf<String>()
+        val broken = """{"signatureCipher":"unavailable","mimeType":"audio/webm","bitrate":192000}"""
+        val source = parsePublicWebAudio(id, page("$broken,$goodFormat"),
+            { event, numbers, labels, _ -> events += "$event $numbers $labels" }) {
+            if (it.has("signatureCipher")) throw java.io.IOException("secret URL")
+            it.getString("url")
+        }
+        assertEquals(audio, source.url)
+        kotlin.test.assertTrue(events.any { it.contains("audio.web.playability") && it.contains("OK") })
+        kotlin.test.assertTrue(events.any { it.contains("audio.web.stream.failed") })
+        kotlin.test.assertTrue(events.none { it.contains("https://") || it.contains("secret URL") })
+    }
+
     @Test fun missingResponseAndSabrOnlyAreReported() {
         assertEquals(WebFallbackStage.NO_RESPONSE, assertFailsWith<WebAudioException> {
             parsePublicWebAudio(id, "<html>Consent</html>") { null }

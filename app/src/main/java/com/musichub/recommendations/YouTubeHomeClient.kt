@@ -4,6 +4,9 @@ import com.musichub.core.HomeException
 import com.musichub.core.HomeFailure
 import com.musichub.core.HomeFeedPage
 import com.musichub.core.HomeContinuation
+import com.musichub.core.SearchSession
+import com.musichub.core.SuspendSearchPager
+import com.musichub.core.YouTubeSearchCursor
 import com.musichub.core.YOUTUBE_HOME_MAX_BYTES
 import com.musichub.core.youtubeSessionHeader
 import com.musichub.network.consume
@@ -28,6 +31,10 @@ internal class YouTubeHomeClient(
     private val captureExtended: () -> Boolean = { false },
     private val onParseFailure: (String, String) -> Unit = { _, _ -> }
 ) {
+    private class CachedSearchBootstrap(val revision: Long, val session: InnerTubeBootstrap,
+                                        val createdAt: Long = System.nanoTime())
+    @Volatile private var searchBootstrap: CachedSearchBootstrap? = null
+
     private val http = OkHttpClient.Builder()
         .cookieJar(CookieJar.NO_COOKIES)
         .followRedirects(false)
@@ -71,6 +78,56 @@ internal class YouTubeHomeClient(
         val response = read(request, "continuation", subtype = "json")
         coroutineContext.ensureActive()
         parseResponse("continuation") { parseInnerTubeContinuation(response, cursor) }
+    }
+
+    fun rememberSearchBootstrap(revision: Long, session: InnerTubeBootstrap?) {
+        searchBootstrap = session?.let { CachedSearchBootstrap(revision, it) }
+    }
+
+    /** Each query owns its own continuation and never switches accounts or providers mid-search. */
+    fun searchSession(query: String, revision: Long, readHeader: suspend () -> String): SearchSession {
+        var session: InnerTubeBootstrap? = null
+        return SuspendSearchPager<YouTubeSearchCursor>(
+            first = {
+                homeRequest {
+                    val cookie = youtubeSessionHeader(readHeader())
+                    val cached = searchBootstrap?.takeIf {
+                        it.revision == revision && System.nanoTime() - it.createdAt < 300_000_000_000L
+                    }?.session
+                    val bootstrap = cached ?: run {
+                        val html = read(Request.Builder().url("$YOUTUBE_ORIGIN/").header("Accept", "text/html")
+                            .header("User-Agent", YOUTUBE_WEB_USER_AGENT).header("Cookie", cookie).build(),
+                            "search-bootstrap", subtype = "html", captureBody = false)
+                        coroutineContext.ensureActive()
+                        parseResponse("search-bootstrap") { parseInnerTubeBootstrap(html) }
+                    }
+                    try {
+                        val request = innerTubeRequest(cookie, bootstrap, "search", searchBody(bootstrap, query))
+                        val response = read(request, "search", subtype = "json")
+                        coroutineContext.ensureActive()
+                        val batch = parseResponse("search") { parseInnerTubeSearch(response) }
+                        session = bootstrap
+                        rememberSearchBootstrap(revision, bootstrap)
+                        batch
+                    } catch (error: Exception) {
+                        if (error is CancellationException) throw error
+                        if (searchBootstrap?.revision == revision) searchBootstrap = null
+                        throw error
+                    }
+                }
+            },
+            next = { cursor ->
+                homeRequest {
+                    val cookie = youtubeSessionHeader(readHeader())
+                    val bootstrap = session ?: throw HomeException(HomeFailure.UNSUPPORTED)
+                    val request = innerTubeRequest(cookie, bootstrap, "search", searchContinuationBody(bootstrap, cursor))
+                    val response = read(request, "search-continuation", subtype = "json")
+                    coroutineContext.ensureActive()
+                    parseResponse("search-continuation") { parseInnerTubeSearch(response, cursor) }
+                }
+            },
+            cursorKey = { it.token }
+        )
     }
 
     private fun reportFailure(stage: String, error: Exception) {

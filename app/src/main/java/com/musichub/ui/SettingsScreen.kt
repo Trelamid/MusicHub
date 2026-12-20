@@ -120,7 +120,7 @@ fun SettingsScreen(settings: AppSettings, model: MusicViewModel, onLinkAccount: 
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         SettingsGroup("Диагностика") {
-            Text("Обычные логи хранятся на устройстве, до 5 МБ.",
+            Text("Без расширенных логов сохраняются только основные ошибки. При включении записывается подробная диагностика. Лимит журнала: 5 МБ в обычном режиме, 50 МБ в расширенном.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
                 .toggleable(value = extendedLogs, role = Role.Checkbox, onValueChange = model::setExtendedLogs)

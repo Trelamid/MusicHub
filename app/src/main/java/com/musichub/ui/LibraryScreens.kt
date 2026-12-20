@@ -94,6 +94,12 @@ fun SearchScreen(query: String, onQuery: (String) -> Unit, onSearch: () -> Unit,
         }
         SearchState.Offline -> EmptyState("Нет подключения", "Сохранённые треки доступны офлайн.", R.drawable.ic_download, onRetry)
         SearchState.Failed -> EmptyState("Ошибка поиска", "Проверьте соединение и повторите запрос.", R.drawable.ic_search, onRetry)
+        SearchState.AccountRejected -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("YouTube не подтвердил вход.", style = MaterialTheme.typography.titleMedium)
+                Button(onClick = onLinkAccount, enabled = !recommendations.busy) { Text("Подключить заново") }
+            }
+        }
         is SearchState.Results -> if (state.page.tracks.isEmpty()) {
             EmptyState("Ничего не найдено", "Попробуйте другой запрос.", R.drawable.ic_search)
         } else {

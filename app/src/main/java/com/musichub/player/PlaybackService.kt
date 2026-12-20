@@ -22,14 +22,19 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.MoreExecutors
+import com.google.common.util.concurrent.SettableFuture
 import com.musichub.MainActivity
 import com.musichub.core.AutoSaveGate
+import com.musichub.core.DEFAULT_SEARCH_PAGE_SIZE
 import com.musichub.core.audioAccessFailure
 import com.musichub.core.audioCacheKey
 import com.musichub.core.PlaybackState
 import com.musichub.core.isTrackId
 import com.musichub.extractor.YouTube
 import com.musichub.musicHub
+import com.musichub.recommendations.YouTubeHomeClient
+import com.musichub.recommendations.YouTubeSessionStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,19 +43,56 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import androidx.media3.datasource.HttpDataSource
+import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.source.LoadEventInfo
+import androidx.media3.exoplayer.source.MediaLoadData
+import androidx.media3.common.Timeline
+
+private val VOICE_ASSISTANT_PACKAGES = setOf(
+    "com.google.android.googlequicksearchbox",
+    "com.google.android.carassistant"
+)
 
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var player: ExoPlayer
     private lateinit var session: MediaSession
+    private val attempts = ConcurrentHashMap<String, String>()
+    private fun attempt(id: String) = attempts.getOrPut(id) { UUID.randomUUID().toString() }
+    private var selectedId: String? = null
+    private val refreshedSources = mutableSetOf<String>()
+    private fun trace(id: String?) = if (id != null && isTrackId(id))
+        mapOf("videoId" to id, "attemptId" to attempt(id)) else emptyMap()
+
     private var restored = false
     private var queueChangedBeforeRestore = false
     private var autoSave = false
     private val autoSaveGate = AutoSaveGate()
+    private val voiceSession by lazy { YouTubeSessionStore(this) }
+    private val voiceSearch by lazy {
+        YouTubeHomeClient(
+            captureExtended = { musicHub.diagnostics.extendedLogs.value },
+            onResponse = { stage, status, contentType, length, body ->
+                musicHub.diagnostics.log("voice.search.response",
+                    mapOf("httpStatus" to status.toLong(), "declaredBytes" to length),
+                    mapOf("stage" to stage, "contentType" to (contentType ?: "unknown").take(100)))
+                if (body != null) musicHub.diagnostics.logYouTubeResponse(
+                    "voice-$stage", status, contentType, length, body)
+            },
+            onParseFailure = { stage, detail ->
+                musicHub.diagnostics.log("voice.search.parse.failed",
+                    labels = mapOf("stage" to stage, "detail" to detail.take(160)))
+            }
+        )
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -62,24 +104,40 @@ class PlaybackService : MediaSessionService() {
             val id = spec.uri.lastPathSegment
             if (spec.uri.scheme != "musichub" || id == null || !isTrackId(id))
                 throw IOException("Invalid media ID")
+            val labels = trace(id)
+            val started = android.os.SystemClock.elapsedRealtime()
+            musicHub.diagnostics.log("playback.request", mapOf("position" to spec.position), labels)
             val local = library.localFile(id)
-            if (local != null) spec.withUri(Uri.fromFile(local))
-            else try {
-                val source = YouTube.audio(id)
+            if (local != null) {
+                musicHub.diagnostics.log("audio.local", labels = labels)
+                spec.withUri(Uri.fromFile(local))
+            } else try {
+                val source = YouTube.audio(id, labels.getValue("attemptId"))
+                musicHub.diagnostics.log("playback.resolve.completed", mapOf(
+                    "elapsedMs" to android.os.SystemClock.elapsedRealtime() - started,
+                    "bitrateKbps" to source.bitrateKbps.toLong(), "sizeBytes" to (source.sizeBytes ?: -1L)), labels)
                 spec.buildUpon().setUri(source.url).setKey(audioCacheKey(id, source))
                     .setFlags(spec.flags or DataSpec.FLAG_ALLOW_CACHE_FRAGMENTATION).build()
             } catch (error: Exception) {
                 musicHub.diagnostics.log("playback.resolve.failed",
                     labels = error.audioAccessFailure()?.labels().orEmpty() +
-                        mapOf("trackKey" to id.hashCode().toUInt().toString(16)), error = error)
+                        labels, error = error)
                 if (error is IOException) throw error
                 throw IOException("Cannot resolve audio", error)
             }
         }
         val loadPolicy = object : DefaultLoadErrorHandlingPolicy() {
-            override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long =
-                if (loadErrorInfo.exception.audioAccessFailure() != null) C.TIME_UNSET
-                else super.getRetryDelayMsFor(loadErrorInfo)
+            override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+                val status = loadErrorInfo.exception.audioHttpStatus()
+                val delay = if (loadErrorInfo.exception.audioAccessFailure() != null ||
+                    status?.let { it in STALE_AUDIO_STATUSES } == true) C.TIME_UNSET
+                    else super.getRetryDelayMsFor(loadErrorInfo)
+                val uri = loadErrorInfo.loadEventInfo.dataSpec.uri
+                val id = if (uri.scheme == "musichub") uri.lastPathSegment else null
+                musicHub.diagnostics.log("playback.retry", mapOf("errorCount" to loadErrorInfo.errorCount.toLong(),
+                    "delayMs" to delay), trace(id), loadErrorInfo.exception)
+                return delay
+            }
         }
         player = ExoPlayer.Builder(this)
             .setMediaSourceFactory(DefaultMediaSourceFactory(factory).setLoadErrorHandlingPolicy(loadPolicy))
@@ -95,7 +153,50 @@ class PlaybackService : MediaSessionService() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         session = MediaSession.Builder(this, player).setSessionActivity(activity)
             .setCallback(Callback()).build()
+        player.addAnalyticsListener(object : AnalyticsListener {
+            private val window = Timeline.Window()
+            private fun id(event: AnalyticsListener.EventTime): String? =
+                if (event.windowIndex in 0 until event.timeline.windowCount)
+                    event.timeline.getWindow(event.windowIndex, window).mediaItem.mediaId else null
+
+            override fun onLoadStarted(eventTime: AnalyticsListener.EventTime, loadEventInfo: LoadEventInfo,
+                                       mediaLoadData: MediaLoadData) {
+                musicHub.diagnostics.log("audio.load.started", mapOf("loadId" to loadEventInfo.loadTaskId), trace(id(eventTime)))
+            }
+
+            override fun onLoadCompleted(eventTime: AnalyticsListener.EventTime, loadEventInfo: LoadEventInfo,
+                                         mediaLoadData: MediaLoadData) {
+                musicHub.diagnostics.log("audio.load.completed", mapOf("loadId" to loadEventInfo.loadTaskId, "bytes" to loadEventInfo.bytesLoaded,
+                    "elapsedMs" to loadEventInfo.loadDurationMs), trace(id(eventTime)))
+            }
+
+            override fun onLoadError(eventTime: AnalyticsListener.EventTime, loadEventInfo: LoadEventInfo,
+                                     mediaLoadData: MediaLoadData, error: IOException, wasCanceled: Boolean) {
+                val status = (error as? HttpDataSource.InvalidResponseCodeException)?.responseCode ?: -1
+                musicHub.diagnostics.log("audio.load.failed", mapOf("httpStatus" to status.toLong(),
+                    "bytes" to loadEventInfo.bytesLoaded, "elapsedMs" to loadEventInfo.loadDurationMs,
+                    "canceled" to if (wasCanceled) 1L else 0L), trace(id(eventTime)), error)
+            }
+        })
         player.addListener(object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                mediaItem?.mediaId?.takeIf(::isTrackId)?.let { id ->
+                    if (selectedId != id || reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) {
+                        attempts[id] = UUID.randomUUID().toString()
+                    }
+                    if (selectedId != id || reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT)
+                        refreshedSources.clear()
+                    selectedId = id
+                    if (attempts.size > 128) attempts.keys.filter { it != id }.take(64).forEach { attempts.remove(it) }
+                    val title = if (musicHub.diagnostics.extendedLogs.value)
+                        mapOf("title" to mediaItem.mediaMetadata.title.toString()) else emptyMap()
+                    musicHub.diagnostics.log("playback.selected", mapOf("reason" to reason.toLong()), trace(id) + title)
+                }
+            }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (isPlaying) musicHub.diagnostics.log("playback.started", labels = trace(player.currentMediaItem?.mediaId))
+            }
             override fun onEvents(player: Player, events: Player.Events) {
                 if (!restored && events.contains(Player.EVENT_TIMELINE_CHANGED)) queueChangedBeforeRestore = true
                 musicHub.audioPriority.buffering(player.playWhenReady && player.playbackState == Player.STATE_BUFFERING)
@@ -104,7 +205,7 @@ class PlaybackService : MediaSessionService() {
                     musicHub.diagnostics.log("playback.changed", mapOf(
                         "playing" to if (player.isPlaying) 1L else 0L,
                         "state" to player.playbackState.toLong(),
-                        "queueSize" to player.mediaItemCount.toLong()))
+                        "queueSize" to player.mediaItemCount.toLong()), trace(player.currentMediaItem?.mediaId))
                 }
                 if (restored && events.containsAny(
                         Player.EVENT_TIMELINE_CHANGED, Player.EVENT_POSITION_DISCONTINUITY,
@@ -114,8 +215,24 @@ class PlaybackService : MediaSessionService() {
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                musicHub.diagnostics.log("playback.failed", mapOf("code" to error.errorCode.toLong()), error = error)
-                player.currentMediaItem?.mediaId?.let(YouTube::invalidate)
+                val trackId = player.currentMediaItem?.mediaId
+                val status = error.audioHttpStatus()
+                if (trackId != null && status != null && status in STALE_AUDIO_STATUSES &&
+                    refreshedSources.add(trackId)) {
+                    YouTube.invalidate(trackId)
+                    musicHub.diagnostics.log("playback.source.refresh", mapOf(
+                        "httpStatus" to status.toLong(), "positionMs" to player.currentPosition.coerceAtLeast(0)),
+                        trace(trackId), error)
+                    val resume = player.playWhenReady
+                    player.prepare()
+                    if (resume) player.play()
+                    return
+                }
+                musicHub.diagnostics.log("playback.failed", mapOf("code" to error.errorCode.toLong(),
+                    "positionMs" to player.currentPosition, "httpStatus" to (status?.toLong() ?: -1L)),
+                    trace(trackId) + mapOf("errorCodeName" to error.errorCodeName) + error.audioAccessFailure()?.labels().orEmpty(), error)
+                trackId?.let(YouTube::invalidate)
+                trackId?.let { attempts.remove(it) }
                 player.pause()
             }
 
@@ -187,6 +304,7 @@ class PlaybackService : MediaSessionService() {
             when {
                 controller.packageName == packageName -> super.onConnect(session, controller)
                 !controller.isTrusted -> MediaSession.ConnectionResult.reject()
+                controller.packageName in VOICE_ASSISTANT_PACKAGES -> super.onConnect(session, controller)
                 else -> MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                     .setAvailablePlayerCommands(
                         MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon()
@@ -199,6 +317,15 @@ class PlaybackService : MediaSessionService() {
         override fun onAddMediaItems(
             session: MediaSession, controller: MediaSession.ControllerInfo, mediaItems: List<MediaItem>
         ): ListenableFuture<List<MediaItem>> {
+            val query = mediaItems.singleOrNull()?.requestMetadata?.searchQuery?.trim()
+            if (!query.isNullOrEmpty()) {
+                if (query.length > 500)
+                    return Futures.immediateFailedFuture(IllegalArgumentException("Search query is too long"))
+                if (controller.packageName != packageName &&
+                    controller.packageName !in VOICE_ASSISTANT_PACKAGES)
+                    return Futures.immediateFailedFuture(SecurityException("Voice search is not allowed"))
+                return resolveVoiceSearch(query)
+            }
             if (controller.packageName != packageName)
                 return Futures.immediateFailedFuture(SecurityException("Queue is managed by MusicHub"))
             val tracks = mediaItems.mapNotNull { it.track() }
@@ -207,4 +334,56 @@ class PlaybackService : MediaSessionService() {
             return Futures.immediateFuture(tracks.map { it.mediaItem() })
         }
     }
+
+    private fun resolveVoiceSearch(query: String): ListenableFuture<List<MediaItem>> {
+        val future = SettableFuture.create<List<MediaItem>>()
+        val job = scope.launch {
+            val linked = voiceSession.exists
+            val started = android.os.SystemClock.elapsedRealtime()
+            try {
+                val tracks = withContext(Dispatchers.IO) {
+                    if (linked) {
+                        val header = voiceSession.read()
+                        voiceSearch.searchSession(query, header.hashCode().toLong()) { header }
+                            .page(0, DEFAULT_SEARCH_PAGE_SIZE).tracks
+                    } else {
+                        val pager = YouTube.searchSession(query)
+                        val context = kotlin.coroutines.coroutineContext
+                        pager.page(0, DEFAULT_SEARCH_PAGE_SIZE) { context.ensureActive() }.tracks
+                    }
+                }
+                if (tracks.isEmpty()) throw IOException("No voice search results")
+                musicHub.diagnostics.log("voice.search.completed",
+                    mapOf("results" to tracks.size.toLong(),
+                        "elapsedMs" to android.os.SystemClock.elapsedRealtime() - started),
+                    labels = mapOf("backend" to if (linked) "innertube" else "newpipe"))
+                future.set(tracks.map { it.mediaItem() })
+            } catch (error: CancellationException) {
+                future.cancel(false)
+                throw error
+            } catch (error: Exception) {
+                musicHub.diagnostics.log("voice.search.failed",
+                    mapOf("elapsedMs" to android.os.SystemClock.elapsedRealtime() - started),
+                    labels = mapOf("backend" to if (linked) "innertube" else "newpipe"), error = error)
+                future.setException(error)
+            }
+        }
+        future.addListener({ if (future.isCancelled) job.cancel() }, MoreExecutors.directExecutor())
+        job.invokeOnCompletion { error ->
+            if (error != null && !future.isDone) future.setException(error)
+        }
+        return future
+    }
+}
+
+private val STALE_AUDIO_STATUSES = setOf(403, 404, 410)
+
+private fun Throwable.audioHttpStatus(): Int? {
+    var cause: Throwable? = this
+    repeat(12) {
+        val error = cause ?: return null
+        if (error is HttpDataSource.InvalidResponseCodeException) return error.responseCode
+        cause = error.cause?.takeUnless { it === error }
+    }
+    return null
 }

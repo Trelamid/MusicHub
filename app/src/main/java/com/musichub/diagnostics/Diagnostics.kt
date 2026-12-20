@@ -13,19 +13,25 @@ import java.io.IOException
 
 class Diagnostics(private val context: Context) {
     private val directory = File(context.filesDir, "diagnostics")
-    private val store = RollingLog(directory)
     private val responseDumps = mapOf(
         "html" to File(directory, "youtube-home-html.txt"),
         "json" to File(directory, "youtube-home-json.txt"),
         "continuation" to File(directory, "youtube-home-continuation.txt"),
+        "search" to File(directory, "youtube-search.json.txt"),
+        "search-continuation" to File(directory, "youtube-search-continuation.json.txt"),
         "other" to File(directory, "youtube-home-other.txt")
     )
     private val lock = Any()
     private val preferences = context.getSharedPreferences("diagnostics", Context.MODE_PRIVATE)
     private val _extendedLogs = MutableStateFlow(preferences.getBoolean("extended_logs", false))
     val extendedLogs = _extendedLogs.asStateFlow()
+    private fun journalLimit(extended: Boolean) = (if (extended) 50 else 5) * 1024 * 1024
+    private val store = RollingLog(directory, journalLimit(extendedLogs.value))
 
     init {
+        try { store.resize(journalLimit(extendedLogs.value)) } catch (_: IOException) {
+            android.util.Log.e("MusicHub", "Cannot resize diagnostics")
+        }
         if (!extendedLogs.value) {
             try { clearResponseDumps() } catch (_: IOException) {
                 android.util.Log.e("MusicHub", "Cannot clear old response diagnostics")
@@ -37,6 +43,7 @@ class Diagnostics(private val context: Context) {
         synchronized(lock) {
             if (!preferences.edit().putBoolean("extended_logs", enabled).commit())
                 throw IOException("Cannot save diagnostics settings")
+            store.resize(journalLimit(enabled))
             _extendedLogs.value = enabled
             if (!enabled) clearResponseDumps()
             Unit
@@ -49,12 +56,23 @@ class Diagnostics(private val context: Context) {
         }
     }
 
+    // Keep only terminal failures in normal mode; transient errors and successful operations are opt-in.
+    private val essentialEvents = setOf(
+        "playback.failed", "download.failed", "library.reconcile.failed",
+        "autosave.failed", "voice.search.failed", "playback.cache.unavailable"
+    )
+
     /** Writes immediately so an export cannot race queued diagnostic writes. */
     fun log(event: String, numbers: Map<String, Long> = emptyMap(),
             labels: Map<String, String> = emptyMap(), error: Throwable? = null) {
+        if (!extendedLogs.value && event !in essentialEvents) return
         synchronized(lock) {
             try {
-                store.append(event, numbers, labels, error)
+                if (extendedLogs.value) store.append(event, numbers, labels, error)
+                else if (event in essentialEvents) store.append(event,
+                    numbers.filterKeys { it == "code" || it == "httpStatus" },
+                    labels.filterKeys { it == "errorCodeName" || it == "reason" || it == "playability" || it == "videoId" },
+                    error = null)
             } catch (failure: Exception) {
                 android.util.Log.e("MusicHub", "Cannot write diagnostics: " + failure.javaClass.simpleName)
             }
@@ -87,7 +105,7 @@ class Diagnostics(private val context: Context) {
     }
 
     private fun redactResponse(value: String): String {
-        val keyValue = Regex("""(?i)("(?:access_token|refresh_token|id_token|identityToken|authorization|cookie|set-cookie|sapisid|login_info|__secure-[0-9]papisid|xsrf_token|csrf_token|sessionToken|DATASYNC_ID|DELEGATED_SESSION_ID|visitorData|VISITOR_DATA|USER_ACCOUNT_NAME|continuation|token|clickTrackingParams)"\s*:\s*")([^"]*)(")""")
+        val keyValue = Regex("""(?i)("(?:access_token|refresh_token|id_token|identityToken|authorization|cookie|set-cookie|sapisid|login_info|__secure-[0-9]papisid|xsrf_token|csrf_token|sessionToken|DATASYNC_ID|DELEGATED_SESSION_ID|visitorData|VISITOR_DATA|USER_ACCOUNT_NAME|continuation|token|clickTrackingParams|query|searchQuery|search_query)"\s*:\s*")([^"]*)(")""")
         val cookieValue = Regex("""(?i)(SAPISID|LOGIN_INFO|__Secure-[0-9]PAPISID)=([^;\s"']+)""")
         return keyValue.replace(value) { match ->
             match.groupValues[1] + "[REDACTED]" + match.groupValues[3]
@@ -110,11 +128,13 @@ class Diagnostics(private val context: Context) {
                 it.write(("diagnosticsDirectory=" + directory.absolutePath + "\n").toByteArray(Charsets.UTF_8))
                 val snapshot = store.snapshot()
                 it.write(("extendedLogs=" + extendedLogs.value + "\n").toByteArray(Charsets.UTF_8))
+                it.write(("structuredLogLimitBytes=" + journalLimit(extendedLogs.value) + "\n").toByteArray(Charsets.UTF_8))
                 it.write(("structuredLogBytes=" + snapshot.size + "\n\n").toByteArray(Charsets.UTF_8))
                 if (snapshot.isNotEmpty()) it.write(snapshot)
                 else it.write("[NO STRUCTURED EVENTS RECORDED]\n".toByteArray(Charsets.UTF_8))
                 if (extendedLogs.value) responseDumps.forEach { (stage, file) ->
-                    it.write(("\n--- YOUTUBE HOME " + stage.uppercase() + " RESPONSE ---\n").toByteArray(Charsets.UTF_8))
+                    val section = if (stage.startsWith("search")) "YOUTUBE " else "YOUTUBE HOME "
+                    it.write(("\n--- " + section + stage.uppercase() + " RESPONSE ---\n").toByteArray(Charsets.UTF_8))
                     if (file.isFile) {
                         it.write(("fileBytes=" + file.length() + "\n").toByteArray(Charsets.UTF_8))
                         it.write(file.readBytes())

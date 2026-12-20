@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.SystemClock
 import com.musichub.core.HomeContinuation
 import com.musichub.core.HomeException
+import com.musichub.core.SearchSession
 import com.musichub.core.appendHomeTracks
 import com.musichub.core.HomeFailure
 import com.musichub.core.Track
@@ -33,6 +34,8 @@ data class HomeRecommendationsUi(
     val feedVersion: Long = 0
 )
 
+internal data class SearchAccount(val linked: Boolean, val revision: Long)
+
 /** All state and entry points are owned by the ViewModel/main dispatcher. */
 class HomeRecommendationsController internal constructor(context: Context, private val scope: CoroutineScope,
                                                        private val diagnostics: Diagnostics) {
@@ -40,16 +43,18 @@ class HomeRecommendationsController internal constructor(context: Context, priva
     private val store = YouTubeSessionStore(app)
     private val profilePreferences = app.getSharedPreferences("youtube-home-profile", Context.MODE_PRIVATE)
     private val client = YouTubeHomeClient(captureExtended = { diagnostics.extendedLogs.value }, onResponse = { stage, status, contentType, length, body ->
-        diagnostics.log("youtube.home.response", mapOf("httpStatus" to status.toLong(), "declaredBytes" to length),
+        diagnostics.log(if (stage.startsWith("search")) "youtube.search.response" else "youtube.home.response", mapOf("httpStatus" to status.toLong(), "declaredBytes" to length),
             labels = mapOf("stage" to stage, "contentType" to (contentType ?: "unknown").take(100)))
         if (body != null) diagnostics.logYouTubeResponse(stage, status, contentType, length, body)
     }, onParseFailure = { stage, detail ->
-        diagnostics.log("youtube.home.parse.failed", labels = mapOf("stage" to stage, "detail" to detail.take(160)))
+        diagnostics.log(if (stage.startsWith("search")) "youtube.search.parse.failed" else "youtube.home.parse.failed", labels = mapOf("stage" to stage, "detail" to detail.take(160)))
     })
     private val oldAccount = app.getSharedPreferences("youtube-account", Context.MODE_PRIVATE)
     private val _state = MutableStateFlow(HomeRecommendationsUi(linked = store.exists,
         profile = if (store.exists) cachedProfile() else null))
     val state = _state.asStateFlow()
+    private val _searchAccount = MutableStateFlow(SearchAccount(store.exists, 0))
+    internal val searchAccount = _searchAccount.asStateFlow()
     private var request: Job? = null
     private var profileRequest: Job? = null
     private var lastProfileAttempt: Long? = null
@@ -110,6 +115,7 @@ class HomeRecommendationsController internal constructor(context: Context, priva
     private fun applyInitial(result: InitialHome, previous: HomeRecommendationsUi) {
         clearPagination()
         bootstrap = result.session
+        if (bootstrap != null) client.rememberSearchBootstrap(_searchAccount.value.revision, bootstrap)
         cursor = result.page.continuation.takeIf { bootstrap != null }
         _state.value = previous.copy(linked = true, busy = false, tracks = result.page.tracks,
             failure = null, accountFailure = null, loadingMore = false, moreFailure = null,
@@ -157,6 +163,22 @@ class HomeRecommendationsController internal constructor(context: Context, priva
         }
     }
 
+    private fun changeSearchAccount(linked: Boolean) {
+        val next = SearchAccount(linked, _searchAccount.value.revision + 1)
+        client.rememberSearchBootstrap(next.revision, null)
+        _searchAccount.value = next
+    }
+
+    internal fun personalizedSearchSession(query: String, account: SearchAccount): SearchSession {
+        check(account.linked && account == _searchAccount.value)
+        return client.searchSession(query, account.revision) {
+            if (account != _searchAccount.value) throw CancellationException("YouTube account changed")
+            val header = store.read()
+            if (account != _searchAccount.value) throw CancellationException("YouTube account changed")
+            header
+        }
+    }
+
     internal val extendedLogsEnabled: Boolean get() = diagnostics.extendedLogs.value
 
     internal fun logWebLogin(event: String, host: String, code: Int?, mainFrame: Boolean) {
@@ -169,6 +191,7 @@ class HomeRecommendationsController internal constructor(context: Context, priva
     fun connectSession(cookie: String, onConnected: () -> Unit): Boolean {
         val previous = _state.value.copy(profileLoading = false, loadingMore = false)
         if (previous.busy) return false
+        changeSearchAccount(previous.linked)
         request?.cancel()
         request = null
         profileRequest?.cancel()
@@ -190,6 +213,7 @@ class HomeRecommendationsController internal constructor(context: Context, priva
                 ensureActive()
                 lastAttempt = SystemClock.elapsedRealtime()
                 diagnostics.log("youtube.home.linked", mapOf("tracks" to result.page.tracks.size.toLong()))
+                changeSearchAccount(true)
                 applyInitial(result, HomeRecommendationsUi(linked = true))
             } catch (error: CancellationException) {
                 throw error
@@ -215,6 +239,7 @@ class HomeRecommendationsController internal constructor(context: Context, priva
         request = null
         lastAttempt = null
         clearPagination()
+        changeSearchAccount(false)
         _state.value = HomeRecommendationsUi(busy = true)
         scope.launch {
             try {
@@ -228,6 +253,7 @@ class HomeRecommendationsController internal constructor(context: Context, priva
                 throw error
             } catch (_: Exception) {
                 ensureActive()
+                changeSearchAccount(store.exists)
                 _state.value = HomeRecommendationsUi(linked = store.exists, accountFailure = HomeFailure.STORAGE)
             }
         }

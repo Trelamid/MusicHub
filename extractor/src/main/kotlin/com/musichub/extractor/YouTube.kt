@@ -2,6 +2,7 @@ package com.musichub.extractor
 
 import com.musichub.core.AudioAccessException
 import com.musichub.core.AudioStream
+import com.musichub.core.AudioDelivery
 import com.musichub.core.WebAudioException
 import com.musichub.core.WebFallbackStage
 import com.musichub.core.classifyAudioAccessFailure
@@ -179,9 +180,10 @@ object YouTube {
                 diagnostic("audio.extract.start")
                 try {
                     val source = sourceRouter.resolve(id, context)
-                    val url = source.url.toHttpUrlOrNull()
+                    val url = (source.delivery as? AudioDelivery.DirectHttp)?.url?.toHttpUrlOrNull()
                     diagnostic("audio.stream.selected",
-                        mapOf("expiresAtEpochSeconds" to (source.expiresAtEpochSeconds ?: -1L)), source.metadata)
+                        mapOf("expiresAtEpochSeconds" to (source.expiresAtEpochSeconds ?: -1L)),
+                        source.metadata + mapOf("transport" to source.delivery.kind.name))
                     diagnostic("audio.source.selected", mapOf("bitrateKbps" to source.bitrateKbps.toLong(),
                         "sizeBytes" to (source.sizeBytes ?: -1L),
                         "elapsedMs" to TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start),
@@ -283,7 +285,7 @@ internal fun selectDirectAudio(streams: List<NewPipeAudioStream>): AudioStream? 
     .mapNotNull { stream ->
         directAudioSource(stream.content, stream.itagItem?.contentLength, stream.averageBitrate)?.let { source ->
             source.copy(
-                expiresAtEpochSeconds = source.url.toHttpUrlOrNull()?.queryParameter("expire")?.toLongOrNull(),
+                expiresAtEpochSeconds = source.requireDirectHttp().url.toHttpUrlOrNull()?.queryParameter("expire")?.toLongOrNull(),
                     metadata = mapOf("source" to "newpipe", "itag" to stream.itagItem?.id?.toString().orEmpty())
             )
         }

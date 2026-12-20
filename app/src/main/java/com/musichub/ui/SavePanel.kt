@@ -66,6 +66,7 @@ fun SavePanel(track: Track, saved: SavedTrack?, ready: Boolean, model: MusicView
                     when {
                         report.accessReason == "SESSION_EXPIRED" -> "Сессия YouTube истекла. Переподключите аккаунт."
                         report.accessReason == "BOT" -> "YouTube отклонил запрос после одной повторной попытки."
+                        report.accessReason == "UNSUPPORTED_TRANSPORT" -> "Протокол доставки аудио пока не поддерживается."
                         report.accessReason == "NO_AUDIO_FORMAT" || report.accessReason == "NO_DIRECT_AUDIO" -> "YouTube не предоставил пригодный аудиоформат для этого видео."
                         report.accessReason == "NETWORK" -> "Не удалось получить аудио. Проверьте подключение."
                         report.accessReason == "OTHER" -> "YouTube отклонил запрос для этого трека."

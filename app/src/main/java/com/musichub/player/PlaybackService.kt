@@ -11,8 +11,6 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSpec
-import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -31,7 +29,6 @@ import com.musichub.core.audioAccessFailure
 import com.musichub.extractor.AudioResolutionFailure
 import com.musichub.extractor.audioResolutionFailure
 import com.musichub.core.hasTerminalAudioAccessFailure
-import com.musichub.core.audioCacheKey
 import com.musichub.core.PlaybackState
 import com.musichub.core.isTrackId
 import com.musichub.extractor.YouTube
@@ -102,10 +99,8 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         val library = musicHub.library
-        val http = OkHttpDataSource.Factory(YouTube.httpClient)
-            .setUserAgent(YouTube.USER_AGENT)
-        val cachedHttp = musicHub.playbackCache.factory(http)
-        val factory = ResolvingDataSource.Factory(DefaultDataSource.Factory(this, cachedHttp)) { spec ->
+        val delivery = musicHub.audioDelivery
+        val factory = ResolvingDataSource.Factory(delivery.playbackFactory()) { spec ->
             val id = spec.uri.lastPathSegment
             if (spec.uri.scheme != "musichub" || id == null || !isTrackId(id))
                 throw IOException("Invalid media ID")
@@ -125,9 +120,7 @@ class PlaybackService : MediaSessionService() {
                 musicHub.diagnostics.log("playback.resolve.completed", mapOf(
                     "elapsedMs" to android.os.SystemClock.elapsedRealtime() - started,
                     "bitrateKbps" to source.bitrateKbps.toLong(), "sizeBytes" to (source.sizeBytes ?: -1L)), labels)
-                spec.buildUpon().setUri(source.url).setHttpRequestHeaders(source.headers)
-                    .setKey(audioCacheKey(id, source))
-                    .setFlags(spec.flags or DataSpec.FLAG_ALLOW_CACHE_FRAGMENTATION).build()
+                delivery.playbackSpec(id, source, spec)
             } catch (error: Exception) {
                 musicHub.diagnostics.log("playback.resolve.failed",
                     labels = error.audioAccessFailure()?.labels().orEmpty() +
@@ -260,6 +253,8 @@ class PlaybackService : MediaSessionService() {
                 when {
                     resolutionFailure == AudioResolutionFailure.BOT || failure?.reason == com.musichub.core.AccessReason.BOT ->
                         musicHub.playbackNotice.tryEmit("YouTube отклонил запрос после повтора. Попробуйте позже.")
+                    failure?.reason == com.musichub.core.AccessReason.UNSUPPORTED_TRANSPORT ->
+                        musicHub.playbackNotice.tryEmit("YouTube предоставил поток с неподдерживаемым протоколом доставки.")
                     resolutionFailure == AudioResolutionFailure.NO_AUDIO_FORMAT || failure?.reason == com.musichub.core.AccessReason.NO_DIRECT_AUDIO ->
                         musicHub.playbackNotice.tryEmit("YouTube не предоставил пригодный аудиопоток для этого видео.")
                     resolutionFailure == AudioResolutionFailure.NETWORK ->

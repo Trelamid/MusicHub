@@ -45,6 +45,12 @@ class AudioAccessFailureTest {
         assertEquals(AccessReason.WEB_UNSUPPORTED, WebAudioException(WebFallbackStage.NOT_PUBLIC).audioAccessFailure()?.reason)
     }
 
+    @Test fun unsupportedDeliveryIsTerminalAndNotASessionFailure() {
+        val error = IOException("wrapper", UnsupportedAudioDeliveryException(AudioDeliveryKind.SABR))
+        assertEquals(AudioAccessFailure(AccessStatus.OK, AccessReason.UNSUPPORTED_TRANSPORT), error.audioAccessFailure())
+        kotlin.test.assertTrue(error.hasTerminalAudioAccessFailure())
+    }
+
     @Test fun wrappedErrorsDoNotMisclassifyOtherIoFailures() {
         val failure = AudioAccessFailure(AccessStatus.LOGIN_REQUIRED, AccessReason.LOGIN)
         val wrapped = IOException("wrapper", AudioAccessException(failure, IllegalStateException("private")))

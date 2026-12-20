@@ -26,7 +26,8 @@ private const val PARTS_BUDGET = 256L * 1024 * 1024
 /** Persist only a digest, and reuse across URL refreshes only with matching media identity. */
 fun audioCacheKey(id: String, source: AudioStream): String {
     require(isTrackId(id))
-    val uri = URI(source.url)
+    val direct = source.requireDirectHttp()
+    val uri = URI(direct.url)
     val values = uri.rawQuery.orEmpty().split('&').mapNotNull { item ->
         val separator = item.indexOf('=')
         if (separator <= 0) null else item.substring(0, separator) to item.substring(separator + 1)
@@ -37,7 +38,7 @@ fun audioCacheKey(id: String, source: AudioStream): String {
         media[0]?.matches(Regex("[A-Za-z0-9._%-]+")) == true &&
         media.drop(1).all { it?.matches(Regex("[0-9]+")) == true } &&
         media[3]?.toLongOrNull() == source.sizeBytes && source.sizeBytes != null
-    val identity = if (stable) media.joinToString("|") else source.url
+    val identity = if (stable) media.joinToString("|") else direct.url
     return MessageDigest.getInstance("SHA-256").digest("$id|${source.sizeBytes}|$identity".toByteArray())
         .joinToString("") { "%02x".format(Locale.ROOT, it.toInt() and 255) }
 }

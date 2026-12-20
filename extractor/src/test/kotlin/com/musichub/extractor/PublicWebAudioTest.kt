@@ -83,6 +83,20 @@ class PublicWebAudioTest {
         }.stage)
     }
 
+    @Test fun authenticatedSabrIsDistinguishedFromMissingAudio() {
+        val format = """{"itag":251,"mimeType":"audio/webm","bitrate":128000,"contentLength":"1234"}"""
+        val endpoint = "https://rr1.googlevideo.com/videoplayback?expire=2000000000"
+        val json = """{"playabilityStatus":{"status":"OK"},"videoDetails":{"videoId":"$id"},
+            "streamingData":{"serverAbrStreamingUrl":"$endpoint","adaptiveFormats":[$format]}}"""
+        val source = parseAuthenticatedWebAudio(id, json) { null }
+        val delivery = kotlin.test.assertIs<com.musichub.core.AudioDelivery.Sabr>(source.delivery)
+        assertEquals(251L, delivery.formatId)
+        assertEquals(1234L, source.sizeBytes)
+        assertEquals(2000000000L, source.expiresAtEpochSeconds)
+        assertFailsWith<com.musichub.core.UnsupportedAudioDeliveryException> { source.requireDirectHttp() }
+        kotlin.test.assertFalse(source.toString().contains(endpoint))
+    }
+
     @Test fun unsupportedFormatCanFallBackToAnotherAudioFormat() {
         val broken = """{"signatureCipher":"unavailable","mimeType":"audio/webm","bitrate":192000}"""
         val source = parsePublicWebAudio(id, page("$broken,$goodFormat")) {

@@ -5,6 +5,7 @@ import com.grack.nanojson.JsonParser
 import com.grack.nanojson.JsonWriter
 import com.musichub.core.AudioAccessException
 import com.musichub.core.AudioStream
+import com.musichub.core.AudioDelivery
 import com.musichub.core.WebAudioException
 import com.musichub.core.WebFallbackStage
 import com.musichub.core.classifyAudioAccessFailure
@@ -294,6 +295,28 @@ private fun parseWebPlayerAudio(id: String, response: JsonObject, publicOnly: Bo
             if (captureExtended()) observe("audio.web.stream.failed",
                 mapOf("itag" to format.getLong("itag", -1), "bitrateBps" to bitrate(format)),
                 mapOf("reason" to "resolver_exception", "exceptionType" to error.javaClass.simpleName), null)
+        }
+    }
+    // A SABR-only response has audio representations, but no direct byte-range URL.
+    // Leave protocol handling to the app transport.
+    val sabrUrl = streaming.getString("serverAbrStreamingUrl")?.toHttpUrlOrNull()
+    val sabrFormat = candidates.firstOrNull()
+    if (!publicOnly && sabrFormat != null && sabrUrl != null && sabrUrl.isHttps &&
+        (sabrUrl.host == "googlevideo.com" || sabrUrl.host.endsWith(".googlevideo.com")) &&
+        sabrUrl.username.isEmpty() && sabrUrl.password.isEmpty()) {
+        val itag = sabrFormat.getLong("itag", -1)
+        if (itag > 0) {
+            if (captureExtended()) observe("audio.web.delivery",
+                mapOf("itag" to itag), mapOf("transport" to "SABR"), null)
+            return AudioStream(
+                delivery = AudioDelivery.Sabr(sabrUrl.toString(), itag),
+                sizeBytes = (sabrFormat.getString("contentLength")?.toLongOrNull()
+                    ?: sabrFormat.getLong("contentLength", -1)).takeIf { it > 0 },
+                bitrateKbps = (bitrate(sabrFormat) / 1_000).coerceIn(1, Int.MAX_VALUE.toLong()).toInt(),
+                expiresAtEpochSeconds = sabrUrl.queryParameter("expire")?.toLongOrNull(),
+                metadata = mapOf("source" to "innertube_web", "itag" to itag.toString(),
+                    "mimeType" to safeAudioMime(sabrFormat))
+            )
         }
     }
     throw WebAudioException(WebFallbackStage.NO_DIRECT_AUDIO)

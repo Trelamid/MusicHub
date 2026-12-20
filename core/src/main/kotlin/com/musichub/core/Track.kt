@@ -18,13 +18,25 @@ fun isTrackId(id: String): Boolean = id.length == 11 &&
     id.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '_' || it == '-' }
 
 data class AudioStream(
-    val url: String,
+    val delivery: AudioDelivery,
     val sizeBytes: Long?,
     val bitrateKbps: Int,
-    val headers: Map<String, String> = emptyMap(),
     val expiresAtEpochSeconds: Long? = null,
     val metadata: Map<String, String> = emptyMap()
 ) {
+    constructor(url: String, sizeBytes: Long?, bitrateKbps: Int,
+                headers: Map<String, String> = emptyMap(),
+                expiresAtEpochSeconds: Long? = null,
+                metadata: Map<String, String> = emptyMap()) :
+        this(AudioDelivery.DirectHttp(url, headers), sizeBytes, bitrateKbps, expiresAtEpochSeconds, metadata)
+
+    /** Compatibility for direct-HTTP consumers; generic consumers use delivery. */
+    val url: String get() = requireDirectHttp().url
+    val headers: Map<String, String> get() = requireDirectHttp().headers
+
+    fun requireDirectHttp(): AudioDelivery.DirectHttp = delivery as? AudioDelivery.DirectHttp
+        ?: throw UnsupportedAudioDeliveryException(delivery.kind)
+
     fun estimatedBytes(durationMs: Long): Long? =
         sizeBytes?.takeIf { it > 0 } ?: estimateBytes(bitrateKbps, durationMs)
 }

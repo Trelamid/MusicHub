@@ -12,6 +12,8 @@ import com.musichub.data.PlayerStore
 import com.musichub.download.Downloads
 import com.musichub.download.AudioDownloadEngine
 import com.musichub.network.AudioPriority
+import com.musichub.network.AudioDeliveryRouter
+import com.musichub.network.DirectHttpAudioTransport
 import com.musichub.player.PlaybackCache
 import com.musichub.extractor.YouTube
 import com.musichub.recommendations.YouTubeSessionStore
@@ -36,7 +38,10 @@ class MusicHubApp : Application() {
     internal val updates by lazy { UpdateController(this, diagnostics) }
     val audioPriority = AudioPriority()
     val playbackCache by lazy { PlaybackCache(this, diagnostics) }
-    val audioTransfer by lazy { AudioDownloadEngine(this, playbackCache, audioPriority) }
+    val audioDelivery by lazy {
+        AudioDeliveryRouter(this, listOf(DirectHttpAudioTransport(this, playbackCache)), diagnostics)
+    }
+    val audioTransfer by lazy { AudioDownloadEngine(audioDelivery, audioPriority) }
     val artwork by lazy { ArtworkStore(this, library, diagnostics, audioPriority) }
 
     override fun onCreate() {

@@ -66,7 +66,8 @@ object YouTube {
                 chain.proceed(request).also { response ->
                     diagnostic("audio.http.response", mapOf("status" to response.code.toLong(),
                         "elapsedMs" to TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)),
-                        mapOf("host" to request.url.host, "method" to request.method))
+                        mapOf("host" to request.url.host, "method" to request.method,
+                            "authHeaderSent" to if (request.header("Authorization")?.startsWith("SAPISID") == true) "1" else "0"))
                     onHttpResult?.invoke(request.method, response.code,
                         TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start), null)
                 }
@@ -234,9 +235,10 @@ object YouTube {
             }
             val sessionCookie = audioTrace.get()?.sessionCookie
             val host = url?.host.orEmpty()
-            if (sessionCookie != null && url?.isHttps == true &&
-                (host == "youtube.com" || host.endsWith(".youtube.com"))) {
-                builder.header("Cookie", sessionCookie)
+            val youtubeHost = host == "youtube.com" || host.endsWith(".youtube.com")
+            val innerTubeHost = host == "youtubei.googleapis.com"
+            if (sessionCookie != null && url?.isHttps == true && (youtubeHost || innerTubeHost)) {
+                if (youtubeHost) builder.header("Cookie", sessionCookie)
                 sapisidAuthorization(sessionCookie)?.let { builder.header("Authorization", it) }
             }
             return client.newCall(builder.build()).execute().use {

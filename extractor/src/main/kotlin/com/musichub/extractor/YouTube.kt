@@ -2,6 +2,7 @@ package com.musichub.extractor
 
 import com.musichub.core.AudioAccessException
 import com.musichub.core.AudioStream
+import com.musichub.core.WebAudioException
 import com.musichub.core.WebFallbackStage
 import com.musichub.core.classifyAudioAccessFailure
 import com.musichub.core.DEFAULT_SEARCH_PAGE_SIZE
@@ -38,8 +39,11 @@ object YouTube {
     const val USER_AGENT = "Mozilla/5.0"
     private const val CACHE_NS = 600_000_000_000L
     private data class Cached(val source: AudioStream, val at: Long) {
-        fun valid(): Boolean = System.nanoTime() - at < CACHE_NS &&
-            (source.expiresAtEpochSeconds == null || source.expiresAtEpochSeconds > System.currentTimeMillis() / 1000)
+        fun valid(): Boolean {
+            val expiresAt = source.expiresAtEpochSeconds
+            return System.nanoTime() - at < CACHE_NS &&
+                (expiresAt == null || expiresAt > System.currentTimeMillis() / 1000)
+        }
     }
     @Volatile var onHttpResult: ((String, Int?, Long, Throwable?) -> Unit)? = null
     @Volatile var onAudioDiagnostic: ((String, Map<String, Long>, Map<String, String>, Throwable?) -> Unit)? = null

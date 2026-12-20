@@ -63,15 +63,23 @@ fun publicPlayerJson(html: String): String? {
     return null
 }
 
-fun isPublicAudioUrl(url: String): Boolean {
-    val uri = try { URI(url) } catch (_: Exception) { return false }
-    val host = uri.host?.lowercase(Locale.ROOT) ?: return false
-    if (uri.scheme != "https" || (host != "googlevideo.com" && !host.endsWith(".googlevideo.com")) ||
-        uri.userInfo != null || uri.port !in setOf(-1, 443) || uri.path != "/videoplayback" ||
-        uri.fragment != null || uri.rawQuery.isNullOrEmpty()) return false
+/** Fixed diagnostic categories only; never expose a signed URL or its query values. */
+fun publicAudioUrlRejection(url: String): String? {
+    val uri = try { URI(url) } catch (_: Exception) { return "invalid_uri" }
+    val host = uri.host?.lowercase(Locale.ROOT) ?: return "missing_host"
+    if (uri.scheme != "https") return "invalid_scheme"
+    if (host != "googlevideo.com" && !host.endsWith(".googlevideo.com")) return "invalid_host"
+    if (uri.userInfo != null) return "unexpected_user_info"
+    if (uri.port !in setOf(-1, 443)) return "invalid_port"
+    if (uri.path != "/videoplayback") return "invalid_path"
+    if (uri.fragment != null) return "unexpected_fragment"
+    if (uri.rawQuery.isNullOrEmpty()) return "missing_query"
     val mime = uri.query.orEmpty().split('&').firstOrNull { it.startsWith("mime=") }?.substringAfter('=')
-    return mime == null || mime.startsWith("audio/")
+    if (mime != null && !mime.startsWith("audio/")) return "not_audio_mime"
+    return null
 }
+
+fun isPublicAudioUrl(url: String): Boolean = publicAudioUrlRejection(url) == null
 
 fun publicAudioSource(url: String, mime: String, contentLength: Long?, bitrateBps: Long): AudioSource? {
     if (mime.substringBefore(';').trim().lowercase(Locale.ROOT) !in setOf("audio/mp4", "audio/webm", "audio/ogg", "audio/mpeg", "audio/aac") ||

@@ -35,6 +35,16 @@ class AudioAccessFailureTest {
         assertEquals(AccessStatus.UNKNOWN, classifyAudioAccessFailure("ContentNotAvailableException", "unexpected").status)
     }
 
+    @Test fun webFailuresRetainTheirStageAndRetryPolicy() {
+        val missing = IOException("wrapper", WebAudioException(WebFallbackStage.NO_DIRECT_AUDIO))
+        assertEquals(AudioAccessFailure(AccessStatus.OK, AccessReason.NO_DIRECT_AUDIO), missing.audioAccessFailure())
+        kotlin.test.assertTrue(missing.hasTerminalAudioAccessFailure())
+        val noResponse = WebAudioException(WebFallbackStage.NO_RESPONSE)
+        assertEquals(AccessReason.WEB_NO_RESPONSE, noResponse.audioAccessFailure()?.reason)
+        assertFalse(noResponse.hasTerminalAudioAccessFailure())
+        assertEquals(AccessReason.WEB_UNSUPPORTED, WebAudioException(WebFallbackStage.NOT_PUBLIC).audioAccessFailure()?.reason)
+    }
+
     @Test fun wrappedErrorsDoNotMisclassifyOtherIoFailures() {
         val failure = AudioAccessFailure(AccessStatus.LOGIN_REQUIRED, AccessReason.LOGIN)
         val wrapped = IOException("wrapper", AudioAccessException(failure, IllegalStateException("private")))

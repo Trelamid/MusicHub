@@ -3,9 +3,9 @@ package com.musichub.core
 import java.io.IOException
 import java.util.Locale
 
-enum class AccessStatus { UNPLAYABLE, ERROR, LOGIN_REQUIRED, LIVE_STREAM_OFFLINE, UNKNOWN }
+enum class AccessStatus { OK, UNPLAYABLE, ERROR, LOGIN_REQUIRED, LIVE_STREAM_OFFLINE, UNKNOWN }
 enum class AccessReason {
-    UNAVAILABLE, APP_REJECTED, REGION, AGE, PRIVATE, PREMIUM, PAID, ACCOUNT, BOT, LOGIN, TEMPORARY, UNKNOWN
+    UNAVAILABLE, APP_REJECTED, REGION, AGE, PRIVATE, PREMIUM, PAID, ACCOUNT, BOT, LOGIN, TEMPORARY, NO_DIRECT_AUDIO, WEB_NO_RESPONSE, WEB_UNSUPPORTED, WEB_FAILED, UNKNOWN
 }
 
 data class AudioAccessFailure(val status: AccessStatus, val reason: AccessReason) {
@@ -46,7 +46,17 @@ fun Throwable.audioAccessFailure(): AudioAccessFailure? {
     repeat(12) {
         val error = current ?: return null
         if (error is AudioAccessException) return error.failure
+        if (error is WebAudioException) return when (error.stage) {
+            WebFallbackStage.NO_DIRECT_AUDIO -> AudioAccessFailure(AccessStatus.OK, AccessReason.NO_DIRECT_AUDIO)
+            WebFallbackStage.NO_RESPONSE -> AudioAccessFailure(AccessStatus.UNKNOWN, AccessReason.WEB_NO_RESPONSE)
+            WebFallbackStage.NOT_PUBLIC -> AudioAccessFailure(AccessStatus.UNKNOWN, AccessReason.WEB_UNSUPPORTED)
+            else -> AudioAccessFailure(AccessStatus.UNKNOWN, AccessReason.WEB_FAILED)
+        }
         current = error.cause?.takeUnless { it === error }
     }
     return null
 }
+
+/** Preserve network retries for an absent WEB response; deterministic format failures are terminal. */
+fun Throwable.hasTerminalAudioAccessFailure(): Boolean =
+    audioAccessFailure()?.let { it.reason != AccessReason.WEB_NO_RESPONSE } == true

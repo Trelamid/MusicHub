@@ -12,6 +12,7 @@ import com.musichub.core.isPublicAudioUrl
 import com.musichub.core.isPublicWebResponse
 import com.musichub.core.isTrackId
 import com.musichub.core.publicAudioSource
+import com.musichub.core.publicAudioUrlRejection
 import com.musichub.core.publicPlayerJson
 import com.musichub.core.youtubeConfigJson
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -28,7 +29,8 @@ import java.util.concurrent.TimeUnit
 
 /** Reads an anonymous watch page, never using account cookies or restricted responses. */
 internal class PublicWebAudio(sharedClient: OkHttpClient,
-                              private val observe: (String, Map<String, Long>, Map<String, String>, Throwable?) -> Unit = { _, _, _, _ -> }) {
+                              private val observe: (String, Map<String, Long>, Map<String, String>, Throwable?) -> Unit = { _, _, _, _ -> },
+                              private val captureExtended: () -> Boolean = { false }) {
     private val client = sharedClient.newBuilder()
         .followRedirects(false)
         .followSslRedirects(false)
@@ -60,7 +62,9 @@ internal class PublicWebAudio(sharedClient: OkHttpClient,
             }
             output.toString(Charsets.UTF_8.name())
         }
-        return parsePublicWebAudio(id, html, observe) { format -> resolveWebPlayerUrl(id, format) }
+        return parsePublicWebAudio(id, html, observe, captureExtended) { format ->
+            resolveWebPlayerUrl(id, format, observe, captureExtended)
+        }
     }
 
     private companion object {
@@ -72,7 +76,8 @@ internal class PublicWebAudio(sharedClient: OkHttpClient,
 
 /** Uses the signed-in WEB client instead of NewPipe's anonymous VISION_OS client. */
 internal class AuthenticatedWebAudio(sharedClient: OkHttpClient,
-                                     private val observe: (String, Map<String, Long>, Map<String, String>, Throwable?) -> Unit = { _, _, _, _ -> }) {
+                                     private val observe: (String, Map<String, Long>, Map<String, String>, Throwable?) -> Unit = { _, _, _, _ -> },
+                              private val captureExtended: () -> Boolean = { false }) {
     private val client = sharedClient.newBuilder()
         .followRedirects(false)
         .followSslRedirects(false)
@@ -91,7 +96,7 @@ internal class AuthenticatedWebAudio(sharedClient: OkHttpClient,
         val bootstrap = authenticatedBootstrap(html)
         val signatureTimestamp = bootstrap.signatureTimestamp
             ?: runCatching { YoutubeJavaScriptPlayerManager.getSignatureTimestamp(id)?.toLong() }.getOrNull()
-        observe("audio.auth.bootstrap", emptyMap(), mapOf("client" to "WEB",
+        if (captureExtended()) observe("audio.auth.bootstrap", emptyMap(), mapOf("client" to "WEB",
             "visitorData" to "1",
             "signatureTimestamp" to if (signatureTimestamp != null) "1" else "0"), null)
 
@@ -131,14 +136,18 @@ internal class AuthenticatedWebAudio(sharedClient: OkHttpClient,
             .post(JsonWriter.string(body).toRequestBody("application/json".toMediaType()))
             .build()
         val response = execute(request, "player")
-        return parseAuthenticatedWebAudio(id, response, observe) { format ->
-            resolveWebPlayerUrl(id, format)
+        return parseAuthenticatedWebAudio(id, response, observe, captureExtended) { format ->
+            resolveWebPlayerUrl(id, format, observe, captureExtended)
         }
     }
 
     private fun execute(request: Request, stage: String): String = client.newCall(request).execute().use { response ->
-        observe("audio.auth.response", mapOf("httpStatus" to response.code.toLong()),
-            mapOf("stage" to stage), null)
+        if (captureExtended()) observe("audio.auth.response", mapOf("httpStatus" to response.code.toLong()),
+            mapOf("stage" to stage, "contentType" to when (response.body?.contentType()?.subtype) {
+                "html" -> "html"
+                "json" -> "json"
+                else -> "other"
+            }), null)
         val body = response.body ?: throw WebAudioException(WebFallbackStage.NO_RESPONSE)
         val text = body.byteStream().readBounded(MAX_WEB_RESPONSE_BYTES)
         if (response.code in 300..399 || response.code == 401 ||
@@ -213,24 +222,27 @@ private fun audioFailure(status: String, bot: Boolean, reason: String? = null): 
 
 internal fun parsePublicWebAudio(id: String, html: String,
                                  observe: (String, Map<String, Long>, Map<String, String>, Throwable?) -> Unit = { _, _, _, _ -> },
+                                 captureExtended: () -> Boolean = { false },
                                  resolveUrl: (JsonObject) -> String?): AudioSource {
     val json = publicPlayerJson(html) ?: throw WebAudioException(WebFallbackStage.NO_RESPONSE)
     val response = JsonParser.`object`().from(json)
-    return parseWebPlayerAudio(id, response, publicOnly = true, observe, resolveUrl)
+    return parseWebPlayerAudio(id, response, publicOnly = true, observe, captureExtended, resolveUrl)
 }
 
 internal fun parseAuthenticatedWebAudio(id: String, json: String,
                                         observe: (String, Map<String, Long>, Map<String, String>, Throwable?) -> Unit = { _, _, _, _ -> },
+                                        captureExtended: () -> Boolean = { false },
                                         resolveUrl: (JsonObject) -> String?): AudioSource =
-    parseWebPlayerAudio(id, JsonParser.`object`().from(json), publicOnly = false, observe, resolveUrl)
+    parseWebPlayerAudio(id, JsonParser.`object`().from(json), publicOnly = false, observe, captureExtended, resolveUrl)
 
 private fun parseWebPlayerAudio(id: String, response: JsonObject, publicOnly: Boolean,
                                 observe: (String, Map<String, Long>, Map<String, String>, Throwable?) -> Unit,
+                                captureExtended: () -> Boolean,
                                 resolveUrl: (JsonObject) -> String?): AudioSource {
     val details = response.getObject("videoDetails")
     val playability = response.getObject("playabilityStatus")
     val status = playability.getString("status")
-    observe("audio.web.playability", emptyMap(), mapOf("status" to (status?.takeIf {
+    if (captureExtended()) observe("audio.web.playability", emptyMap(), mapOf("status" to (status?.takeIf {
         it in setOf("OK", "UNPLAYABLE", "ERROR", "LOGIN_REQUIRED", "LIVE_STREAM_OFFLINE")
     } ?: "UNKNOWN")), null)
     if (!publicOnly && status != "OK")
@@ -241,55 +253,129 @@ private fun parseWebPlayerAudio(id: String, response: JsonObject, publicOnly: Bo
     else details.getString("videoId") == id && status == "OK" &&
         !details.getBoolean("isLiveContent") && !details.getBoolean("isLive") &&
         !details.getBoolean("isUpcoming")
-    if (!valid)
+    if (!valid) {
+        if (captureExtended()) observe("audio.web.response.rejected", emptyMap(), mapOf(
+            "reason" to "video_or_playability_validation", "videoMatches" to (details.getString("videoId") == id).toString(),
+            "private" to details.getBoolean("isPrivate").toString(), "live" to
+                (details.getBoolean("isLiveContent") || details.getBoolean("isLive") || details.getBoolean("isUpcoming")).toString()), null)
         throw WebAudioException(WebFallbackStage.NOT_PUBLIC)
+    }
 
     val streaming = response.getObject("streamingData")
+    if (captureExtended()) observe("audio.web.response.structure", mapOf(
+        "adaptiveFormats" to streaming.getArray("adaptiveFormats").size.toLong(),
+        "formats" to streaming.getArray("formats").size.toLong()), mapOf(
+        "mode" to if (publicOnly) "public" else "authenticated",
+        "hasStreamingData" to response.has("streamingData").toString(),
+        "hasVideoDetails" to response.has("videoDetails").toString(),
+        "hasServerAbrStreamingUrl" to streaming.has("serverAbrStreamingUrl").toString(),
+        "hasDashManifest" to streaming.has("dashManifestUrl").toString(),
+        "hasHlsManifest" to streaming.has("hlsManifestUrl").toString(),
+        "protected" to streaming.isProtected().toString()), null)
     if (streaming.isProtected()) throw WebAudioException(WebFallbackStage.NOT_PUBLIC)
 
     fun bitrate(format: JsonObject) = format.getLong("averageBitrate", format.getLong("bitrate", 0))
     val candidates = streaming.getArray("adaptiveFormats").filterIsInstance<JsonObject>()
         .filter { format ->
-            format.getString("mimeType", "").startsWith("audio/") &&
-                !format.isProtected() && format.getString("type", "") != "FORMAT_STREAM_TYPE_OTF" &&
-                format.getLong("width", 0) == 0L && format.getLong("height", 0) == 0L &&
-                format.getLong("fps", 0) == 0L && bitrate(format) > 0
+            val reason = when {
+                !format.getString("mimeType", "").startsWith("audio/") -> "not_audio"
+                format.isProtected() -> "protected"
+                format.getString("type", "") == "FORMAT_STREAM_TYPE_OTF" -> "otf"
+                format.getLong("width", 0) != 0L || format.getLong("height", 0) != 0L ||
+                    format.getLong("fps", 0) != 0L -> "video_dimensions"
+                bitrate(format) <= 0 -> "invalid_bitrate"
+                else -> null
+            }
+            if (captureExtended()) observe("audio.web.format.structure",
+                mapOf("itag" to format.getLong("itag", -1), "bitrateBps" to bitrate(format),
+                    "contentLength" to (format.getString("contentLength")?.toLongOrNull()
+                        ?: format.getLong("contentLength", -1))),
+                mapOf("mime" to safeAudioMime(format),
+                    "hasUrl" to (!format.getString("url").isNullOrBlank()).toString(),
+                    "hasSignatureCipher" to (!format.getString("signatureCipher").isNullOrBlank()).toString(),
+                    "hasCipher" to (!format.getString("cipher").isNullOrBlank()).toString(),
+                    "hasContentLength" to format.has("contentLength").toString(),
+                    "protected" to format.isProtected().toString(),
+                    "candidate" to (reason == null).toString(),
+                    "reason" to (reason ?: "accepted")), null)
+            reason == null
         }.sortedByDescending(::bitrate)
-    observe("audio.web.streams", mapOf("count" to candidates.size.toLong()), emptyMap(), null)
+    if (captureExtended()) observe("audio.web.streams", mapOf("count" to candidates.size.toLong()), emptyMap(), null)
     for (format in candidates) {
-        val numbers = mapOf("itag" to format.getLong("itag", -1), "bitrateBps" to bitrate(format))
-        observe("audio.web.stream", numbers, emptyMap(), null)
         try {
-            val url = resolveUrl(format) ?: continue
+            if (captureExtended()) observe("audio.web.stream",
+                mapOf("itag" to format.getLong("itag", -1), "bitrateBps" to bitrate(format)), emptyMap(), null)
+            val url = resolveUrl(format)
+            if (url == null) {
+                if (captureExtended()) observe("audio.web.stream.rejected",
+                    mapOf("itag" to format.getLong("itag", -1)), mapOf("reason" to "url_resolution_null"), null)
+                continue
+            }
             val length = format.getString("contentLength")?.toLongOrNull()
                 ?: format.getLong("contentLength", -1)
-            publicAudioSource(url, format.getString("mimeType", ""), length, bitrate(format))?.let { return it }
+            val source = publicAudioSource(url, format.getString("mimeType", ""), length, bitrate(format))
+            if (source != null) {
+                if (captureExtended()) observe("audio.web.stream.accepted",
+                    mapOf("itag" to format.getLong("itag", -1), "sizeBytes" to (source.sizeBytes ?: -1L)),
+                    mapOf("mime" to safeAudioMime(format)), null)
+                return source
+            }
+            if (captureExtended()) observe("audio.web.stream.rejected",
+                mapOf("itag" to format.getLong("itag", -1)),
+                mapOf("reason" to "audio_source_validation", "urlValid" to isPublicAudioUrl(url).toString(),
+                    "urlRejection" to (publicAudioUrlRejection(url) ?: "none"),
+                    "mime" to safeAudioMime(format)), null)
         } catch (error: CancellationException) {
             throw error
         } catch (error: InterruptedException) {
             Thread.currentThread().interrupt()
             throw error
         } catch (error: Exception) {
-            observe("audio.web.stream.failed", numbers, emptyMap(), error)
-            // A malformed or unsupported audio format does not invalidate other formats.
+            if (captureExtended()) observe("audio.web.stream.failed",
+                mapOf("itag" to format.getLong("itag", -1), "bitrateBps" to bitrate(format)),
+                mapOf("reason" to "resolver_exception", "exceptionType" to error.javaClass.simpleName), null)
         }
     }
     throw WebAudioException(WebFallbackStage.NO_DIRECT_AUDIO)
 }
 
-private fun resolveWebPlayerUrl(id: String, format: JsonObject): String? {
+private fun safeAudioMime(format: JsonObject): String =
+    format.getString("mimeType", "").substringBefore(';').trim().lowercase(java.util.Locale.ROOT)
+        .takeIf { it in setOf("audio/mp4", "audio/webm", "audio/ogg", "audio/mpeg", "audio/aac") } ?: "other"
+
+private fun resolveWebPlayerUrl(id: String, format: JsonObject,
+                                observe: (String, Map<String, Long>, Map<String, String>, Throwable?) -> Unit,
+                                captureExtended: () -> Boolean): String? {
+    fun report(reason: String, validation: String? = null) {
+        if (captureExtended()) observe("audio.web.url", mapOf("itag" to format.getLong("itag", -1)),
+            mapOf("reason" to reason, "validation" to (validation ?: "none")), null)
+    }
+    fun reject(reason: String, validation: String? = null): String? {
+        report(reason, validation)
+        return null
+    }
     var url = format.getString("url")?.takeIf { it.isNotBlank() }
     if (url == null) {
-        val cipher = format.getString("signatureCipher") ?: format.getString("cipher") ?: return null
+        val cipher = format.getString("signatureCipher") ?: format.getString("cipher") ?: return reject("no_url_or_cipher")
         val fields = Parser.compatParseMap(cipher)
-        val base = fields["url"]?.takeIf(::isPublicAudioUrl) ?: return null
-        val parameter = fields["sp"]?.takeIf { it == "sig" || it == "signature" } ?: return null
-        val signature = fields["s"]?.takeIf { it.isNotBlank() } ?: return null
+        val base = fields["url"] ?: return reject("cipher_missing_url")
+        publicAudioUrlRejection(base)?.let { return reject("cipher_url_validation", it) }
+        val parameter = fields["sp"]?.takeIf { it == "sig" || it == "signature" }
+            ?: return reject("cipher_parameter_validation")
+        val signature = fields["s"]?.takeIf { it.isNotBlank() } ?: return reject("cipher_missing_signature")
+        report("cipher_resolution_started")
         val decoded = YoutubeJavaScriptPlayerManager.deobfuscateSignature(id, signature)
         url = base.toHttpUrlOrNull()?.newBuilder()?.setQueryParameter(parameter, decoded)?.build()?.toString()
+    } else {
+        report("direct_url_present")
     }
-    if (url == null || !isPublicAudioUrl(url)) return null
-    return YoutubeJavaScriptPlayerManager.getUrlWithThrottlingParameterDeobfuscated(id, url)
+    if (url == null) return reject("resolved_url_null")
+    publicAudioUrlRejection(url)?.let { return reject("resolved_url_validation", it) }
+    report("url_processing_started")
+    val resolved = YoutubeJavaScriptPlayerManager.getUrlWithThrottlingParameterDeobfuscated(id, url)
+    if (resolved == null) return reject("url_processing_null")
+    report("url_processing_completed")
+    return resolved
 }
 
 private fun JsonObject.isProtected(): Boolean =

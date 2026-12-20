@@ -28,6 +28,7 @@ import com.musichub.MainActivity
 import com.musichub.core.AutoSaveGate
 import com.musichub.core.DEFAULT_SEARCH_PAGE_SIZE
 import com.musichub.core.audioAccessFailure
+import com.musichub.core.hasTerminalAudioAccessFailure
 import com.musichub.core.audioCacheKey
 import com.musichub.core.PlaybackState
 import com.musichub.core.isTrackId
@@ -134,7 +135,7 @@ class PlaybackService : MediaSessionService() {
         val loadPolicy = object : DefaultLoadErrorHandlingPolicy() {
             override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
                 val status = loadErrorInfo.exception.audioHttpStatus()
-                val delay = if (loadErrorInfo.exception.audioAccessFailure() != null ||
+                val delay = if (loadErrorInfo.exception.hasTerminalAudioAccessFailure() ||
                     status?.let { it in STALE_AUDIO_STATUSES } == true) C.TIME_UNSET
                     else super.getRetryDelayMsFor(loadErrorInfo)
                 val uri = loadErrorInfo.loadEventInfo.dataSpec.uri
@@ -267,6 +268,8 @@ class PlaybackService : MediaSessionService() {
                 }
                 if (failure?.reason == com.musichub.core.AccessReason.BOT)
                     musicHub.playbackNotice.tryEmit("YouTube отклонил запрос. Подождите немного и повторите.")
+                if (failure?.reason == com.musichub.core.AccessReason.NO_DIRECT_AUDIO)
+                    musicHub.playbackNotice.tryEmit("Не удалось получить пригодный аудиопоток YouTube.")
                 musicHub.diagnostics.log("playback.failed", mapOf("code" to error.errorCode.toLong(),
                     "positionMs" to player.currentPosition, "httpStatus" to (status?.toLong() ?: -1L)),
                     trace(trackId) + mapOf("errorCodeName" to error.errorCodeName) + failure?.labels().orEmpty(), error)

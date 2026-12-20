@@ -44,11 +44,13 @@ object YouTube {
     @Volatile var onHttpResult: ((String, Int?, Long, Throwable?) -> Unit)? = null
     @Volatile var onAudioFallback: ((String, WebFallbackStage, Throwable?) -> Unit)? = null
     @Volatile var onAudioDiagnostic: ((String, Map<String, Long>, Map<String, String>, Throwable?) -> Unit)? = null
+    @Volatile var captureExtendedDiagnostics: () -> Boolean = { false }
     private data class AudioTrace(val id: String, val attempt: String, val sessionCookie: String?)
     private val audioTrace = ThreadLocal<AudioTrace>()
 
     private fun diagnostic(event: String, numbers: Map<String, Long> = emptyMap(),
                            labels: Map<String, String> = emptyMap(), error: Throwable? = null) {
+        if (!captureExtendedDiagnostics()) return
         val trace = audioTrace.get() ?: return
         onAudioDiagnostic?.invoke(event, numbers, labels + mapOf("videoId" to trace.id,
             "attemptId" to trace.attempt), error)
@@ -82,8 +84,8 @@ object YouTube {
         }
         .build()
 
-    private val webAudio by lazy { PublicWebAudio(httpClient, ::diagnostic) }
-    private val authenticatedWebAudio by lazy { AuthenticatedWebAudio(httpClient, ::diagnostic) }
+    private val webAudio by lazy { PublicWebAudio(httpClient, ::diagnostic) { captureExtendedDiagnostics() } }
+    private val authenticatedWebAudio by lazy { AuthenticatedWebAudio(httpClient, ::diagnostic) { captureExtendedDiagnostics() } }
 
     init { NewPipe.init(HttpDownloader(httpClient)) }
 

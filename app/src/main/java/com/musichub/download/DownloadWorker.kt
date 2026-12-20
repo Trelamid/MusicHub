@@ -17,6 +17,7 @@ import com.musichub.core.AudioSource
 import com.musichub.core.AudioTransferProgress
 import com.musichub.core.Track
 import com.musichub.core.audioAccessFailure
+import com.musichub.core.hasTerminalAudioAccessFailure
 import com.musichub.core.AccessReason
 import com.musichub.core.AccessStatus
 import com.musichub.extractor.YouTube
@@ -134,7 +135,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
             inputData.getString("id")?.let(YouTube::invalidate)
             val failure = error.audioAccessFailure()
             log("download.failed", error)
-            if (failure == null && runAttemptCount < 2 && transient(error)) {
+            if (!error.hasTerminalAudioAccessFailure() && runAttemptCount < 2 && transient(error)) {
                 log("download.retryScheduled")
                 Result.retry()
             } else Result.failure(snapshot().copy(finishedAt = System.currentTimeMillis(),

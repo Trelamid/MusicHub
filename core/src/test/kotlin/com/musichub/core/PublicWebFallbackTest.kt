@@ -11,6 +11,12 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class PublicWebFallbackTest {
+    @Test fun urlRejectionExplainsValidationWithoutDisclosingUrl() {
+        assertEquals("invalid_host", publicAudioUrlRejection("https://example.test/videoplayback?token=SECRET"))
+        assertEquals("invalid_path", publicAudioUrlRejection("https://rr1.googlevideo.com/other?token=SECRET"))
+        assertEquals("not_audio_mime", publicAudioUrlRejection("https://rr1.googlevideo.com/videoplayback?mime=video%2Fmp4"))
+        assertNull(publicAudioUrlRejection("https://rr1.googlevideo.com/videoplayback?mime=audio%2Fwebm"))
+    }
     private val id = "y_WxfQFc414"
     private val url = "https://rr1.googlevideo.com/videoplayback?mime=audio%2Fwebm&clen=1234"
     private val source = AudioSource(url, 1234, 128)

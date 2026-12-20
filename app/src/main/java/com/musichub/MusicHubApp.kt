@@ -45,6 +45,7 @@ class MusicHubApp : Application() {
         val version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
         diagnostics.log("app.start", mapOf("sdk" to Build.VERSION.SDK_INT.toLong()),
             mapOf("version" to version, "device" to Build.MODEL, "manufacturer" to Build.MANUFACTURER))
+        YouTube.captureExtendedDiagnostics = { diagnostics.extendedLogs.value }
         YouTube.onHttpResult = { method, status, elapsed, error ->
             diagnostics.log("http.response", mapOf("status" to (status ?: -1).toLong(),
                 "headersMs" to elapsed), mapOf("method" to method), error)

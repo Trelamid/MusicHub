@@ -46,7 +46,7 @@ class PublicWebAudioTest {
         val events = mutableListOf<String>()
         val broken = """{"signatureCipher":"unavailable","mimeType":"audio/webm","bitrate":192000}"""
         val source = parsePublicWebAudio(id, page("$broken,$goodFormat"),
-            { event, numbers, labels, _ -> events += "$event $numbers $labels" }) {
+            { event, numbers, labels, _ -> events += "$event $numbers $labels" }, { true }) {
             if (it.has("signatureCipher")) throw java.io.IOException("secret URL")
             it.getString("url")
         }
@@ -54,6 +54,24 @@ class PublicWebAudioTest {
         kotlin.test.assertTrue(events.any { it.contains("audio.web.playability") && it.contains("OK") })
         kotlin.test.assertTrue(events.any { it.contains("audio.web.stream.failed") })
         kotlin.test.assertTrue(events.none { it.contains("https://") || it.contains("secret URL") })
+    }
+
+    @Test fun formatDiagnosticsAreOptInAndDoNotContainSecrets() {
+        val events = mutableListOf<String>()
+        val format = """{"signatureCipher":"SECRET_CIPHER","mimeType":"audio/webm","bitrate":192000}"""
+        var enabled = false
+        repeat(2) {
+            assertFailsWith<WebAudioException> {
+                parsePublicWebAudio(id, page(format), { event, numbers, labels, _ ->
+                    events += "$event $numbers $labels"
+                }, { enabled }) { null }
+            }
+            if (!enabled) assertEquals(emptyList(), events)
+            enabled = true
+        }
+        kotlin.test.assertTrue(events.any { it.contains("audio.web.format.structure") && it.contains("hasSignatureCipher=true") })
+        kotlin.test.assertTrue(events.any { it.contains("url_resolution_null") })
+        kotlin.test.assertTrue(events.none { it.contains("SECRET_CIPHER") })
     }
 
     @Test fun missingResponseAndSabrOnlyAreReported() {

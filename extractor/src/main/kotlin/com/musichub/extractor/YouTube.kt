@@ -83,6 +83,7 @@ object YouTube {
         .build()
 
     private val webAudio by lazy { PublicWebAudio(httpClient, ::diagnostic) }
+    private val authenticatedWebAudio by lazy { AuthenticatedWebAudio(httpClient, ::diagnostic) }
 
     init { NewPipe.init(HttpDownloader(httpClient)) }
 
@@ -163,7 +164,7 @@ object YouTube {
                 val start = System.nanoTime()
                 diagnostic("audio.extract.start")
                 try {
-                    val source = resolve(id, sessionCookie != null)
+                    val source = resolve(id, sessionCookie)
                     val url = source.url.toHttpUrlOrNull()
                     diagnostic("audio.source.selected", mapOf("bitrateKbps" to source.bitrateKbps.toLong(),
                         "sizeBytes" to (source.sizeBytes ?: -1L),
@@ -189,8 +190,8 @@ object YouTube {
 
     fun invalidateAll() { sources.clear() }
 
-    private fun resolve(id: String, authenticated: Boolean): AudioSource {
-        if (authenticated) return resolveNewPipe(id)
+    private fun resolve(id: String, sessionCookie: String?): AudioSource {
+        if (sessionCookie != null) return authenticatedWebAudio.resolve(id, sessionCookie)
         return resolveWithPublicWeb(
             primary = { resolveNewPipe(id) },
             web = { webAudio.resolve(id) },
@@ -251,7 +252,7 @@ object YouTube {
 }
 
 
-private fun sapisidAuthorization(cookieHeader: String): String? {
+internal fun sapisidAuthorization(cookieHeader: String): String? {
     val cookies = cookieHeader.split(';').mapNotNull { item ->
         val separator = item.indexOf('=')
         if (separator <= 0) null else item.substring(0, separator).trim() to item.substring(separator + 1).trim()

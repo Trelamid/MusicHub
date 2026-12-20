@@ -19,7 +19,7 @@ class PublicWebFallbackTest {
     }
     private val id = "y_WxfQFc414"
     private val url = "https://rr1.googlevideo.com/videoplayback?mime=audio%2Fwebm&clen=1234"
-    private val source = AudioSource(url, 1234, 128)
+    private val source = AudioStream(url, 1234, 128)
     private val denied = AudioAccessException(AudioAccessFailure(AccessStatus.UNPLAYABLE, AccessReason.UNAVAILABLE), IOException())
 
     @Test fun primarySuccessDoesNotCallWeb() {

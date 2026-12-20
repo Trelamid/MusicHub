@@ -44,7 +44,7 @@ class RangeTransferTest {
     }
 
     @Test fun stableRepresentationKeyAndPrivacy() {
-        fun source(signature: String, itag: String = "251", lmt: String = "123") = AudioSource(
+        fun source(signature: String, itag: String = "251", lmt: String = "123") = AudioStream(
             "https://rr1.googlevideo.com/videoplayback?id=media&itag=$itag&lmt=$lmt&clen=10&sig=$signature", 10, 128)
         val first = audioCacheKey("abcdefghijk", source("private"))
         assertEquals(64, first.length)
@@ -52,8 +52,8 @@ class RangeTransferTest {
         assertNotEquals(first, audioCacheKey("abcdefghijk", source("refreshed", itag = "140")))
         assertNotEquals(first, audioCacheKey("abcdefghijk", source("refreshed", lmt = "124")))
         assertNotEquals(first, audioCacheKey("abcdefghijl", source("private")))
-        assertNotEquals(audioCacheKey("abcdefghijk", AudioSource("https://example.test/a?sig=1", 10, 128)),
-            audioCacheKey("abcdefghijk", AudioSource("https://example.test/a?sig=2", 10, 128)))
+        assertNotEquals(audioCacheKey("abcdefghijk", AudioStream("https://example.test/a?sig=1", 10, 128)),
+            audioCacheKey("abcdefghijk", AudioStream("https://example.test/a?sig=2", 10, 128)))
         assertFalse(first.contains("private"))
     }
 

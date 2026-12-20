@@ -64,7 +64,11 @@ fun SavePanel(track: Track, saved: SavedTrack?, ready: Boolean, model: MusicView
             } else if (active == null) {
                 if (failed) Text(
                     when {
-                        report.accessReason == "NO_DIRECT_AUDIO" -> "Не удалось получить пригодный аудиопоток YouTube"
+                        report.accessReason == "SESSION_EXPIRED" -> "Сессия YouTube истекла. Переподключите аккаунт."
+                        report.accessReason == "BOT" -> "YouTube отклонил запрос после одной повторной попытки."
+                        report.accessReason == "NO_AUDIO_FORMAT" || report.accessReason == "NO_DIRECT_AUDIO" -> "YouTube не предоставил пригодный аудиоформат для этого видео."
+                        report.accessReason == "NETWORK" -> "Не удалось получить аудио. Проверьте подключение."
+                        report.accessReason == "OTHER" -> "YouTube отклонил запрос для этого трека."
                         report.accessReason.isNotEmpty() -> "YouTube не предоставил аудио" +
                             (report.accessStatus.takeUnless { it.isEmpty() || it == "UNKNOWN" || it == "OK" }?.let { " · " + it } ?: "")
                         report.httpStatus >= 400 -> "Не удалось сохранить трек · HTTP " + report.httpStatus

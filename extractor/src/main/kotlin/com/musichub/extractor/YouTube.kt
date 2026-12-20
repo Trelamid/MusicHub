@@ -1,9 +1,8 @@
 package com.musichub.extractor
 
 import com.musichub.core.AudioAccessException
-import com.musichub.core.AudioSource
+import com.musichub.core.AudioStream
 import com.musichub.core.WebFallbackStage
-import com.musichub.core.resolveWithPublicWeb
 import com.musichub.core.classifyAudioAccessFailure
 import com.musichub.core.DEFAULT_SEARCH_PAGE_SIZE
 import com.musichub.core.SearchBatch
@@ -26,7 +25,7 @@ import org.schabi.newpipe.extractor.downloader.Response
 import org.schabi.newpipe.extractor.exceptions.ContentNotAvailableException
 import org.schabi.newpipe.extractor.exceptions.SignInConfirmNotBotException
 import org.schabi.newpipe.extractor.search.SearchExtractor
-import org.schabi.newpipe.extractor.stream.AudioStream
+import org.schabi.newpipe.extractor.stream.AudioStream as NewPipeAudioStream
 import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.extractor.stream.StreamType
@@ -38,11 +37,11 @@ import java.util.concurrent.TimeUnit
 object YouTube {
     const val USER_AGENT = "Mozilla/5.0"
     private const val CACHE_NS = 600_000_000_000L
-    private data class Cached(val source: AudioSource, val at: Long) {
-        fun valid(): Boolean = System.nanoTime() - at < CACHE_NS
+    private data class Cached(val source: AudioStream, val at: Long) {
+        fun valid(): Boolean = System.nanoTime() - at < CACHE_NS &&
+            (source.expiresAtEpochSeconds == null || source.expiresAtEpochSeconds > System.currentTimeMillis() / 1000)
     }
     @Volatile var onHttpResult: ((String, Int?, Long, Throwable?) -> Unit)? = null
-    @Volatile var onAudioFallback: ((String, WebFallbackStage, Throwable?) -> Unit)? = null
     @Volatile var onAudioDiagnostic: ((String, Map<String, Long>, Map<String, String>, Throwable?) -> Unit)? = null
     @Volatile var captureExtendedDiagnostics: () -> Boolean = { false }
     private data class AudioTrace(val id: String, val attempt: String, val sessionCookie: String?)
@@ -84,8 +83,14 @@ object YouTube {
         }
         .build()
 
-    private val webAudio by lazy { PublicWebAudio(httpClient, ::diagnostic) { captureExtendedDiagnostics() } }
     private val authenticatedWebAudio by lazy { AuthenticatedWebAudio(httpClient, ::diagnostic) { captureExtendedDiagnostics() } }
+    private val sourceRouter by lazy {
+        AudioSourceRouter(
+            publicSource = NewPipeAudioSource(::resolveNewPipe),
+            authenticatedSource = InnerTubeWebAudioSource(authenticatedWebAudio::resolve),
+            observe = ::diagnostic
+        )
+    }
 
     init { NewPipe.init(HttpDownloader(httpClient)) }
 
@@ -131,14 +136,16 @@ object YouTube {
         return Track(id, extractor.name.orEmpty(), extractor.uploaderName.orEmpty(), length * 1000)
     }
 
-    fun audio(id: String): AudioSource = audio(id, java.util.UUID.randomUUID().toString(), null)
+    fun audio(id: String): AudioStream = audio(id, java.util.UUID.randomUUID().toString(), null, false)
 
-    fun audio(id: String, attemptId: String, sessionCookie: String? = null): AudioSource {
+    fun audio(id: String, attemptId: String, sessionCookie: String? = null,
+              personalizedRequestsEnabled: Boolean = sessionCookie != null): AudioStream {
         require(isTrackId(id))
         val previousTrace = audioTrace.get()
-        audioTrace.set(AudioTrace(id, attemptId, sessionCookie))
+        audioTrace.set(AudioTrace(id, attemptId,
+            sessionCookie.takeIf { personalizedRequestsEnabled }))
         try {
-            return resolveCached(id, sessionCookie)
+            return resolveCached(id, AudioRequestContext(sessionCookie, personalizedRequestsEnabled))
         } finally {
             if (previousTrace == null) audioTrace.remove() else audioTrace.set(previousTrace)
         }
@@ -149,8 +156,9 @@ object YouTube {
         id + "|auth:" + digest.joinToString("") { "%02x".format(it.toInt() and 255) }
     }
 
-    private fun resolveCached(id: String, sessionCookie: String?): AudioSource {
-        val key = sourceKey(id, sessionCookie)
+    private fun resolveCached(id: String, context: AudioRequestContext): AudioStream {
+        val effectiveCookie = context.sessionCookie.takeIf { context.personalizedRequestsEnabled }
+        val key = sourceKey(id, effectiveCookie)
         if (sources.size > 64) {
             sources.entries.removeIf { !it.value.valid() }
             if (sources.size > 64) sources.entries.minByOrNull { it.value.at }?.let {
@@ -166,8 +174,10 @@ object YouTube {
                 val start = System.nanoTime()
                 diagnostic("audio.extract.start")
                 try {
-                    val source = resolve(id, sessionCookie)
+                    val source = sourceRouter.resolve(id, context)
                     val url = source.url.toHttpUrlOrNull()
+                    diagnostic("audio.stream.selected",
+                        mapOf("expiresAtEpochSeconds" to (source.expiresAtEpochSeconds ?: -1L)), source.metadata)
                     diagnostic("audio.source.selected", mapOf("bitrateKbps" to source.bitrateKbps.toLong(),
                         "sizeBytes" to (source.sizeBytes ?: -1L),
                         "elapsedMs" to TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start),
@@ -176,15 +186,17 @@ object YouTube {
                     Cached(source, System.nanoTime())
                 } catch (error: Exception) {
                     diagnostic("audio.extract.failed", mapOf("elapsedMs" to TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)),
-                        (error.audioAccessFailure() ?: classifyAudioAccessFailure(error.javaClass.simpleName, error.message)).labels(), error)
+                        (error.audioAccessFailure() ?: classifyAudioAccessFailure(error.javaClass.simpleName, error.message)).labels() +
+                            error.audioResolutionFailure()?.let { mapOf("audioFailure" to it.name) }.orEmpty(), error)
                     throw error
                 }
             }
         }).source
     }
 
-    fun cachedAudio(id: String, sessionCookie: String? = null): AudioSource? =
-        sources[sourceKey(id, sessionCookie)]?.takeIf { it.valid() }?.source
+    fun cachedAudio(id: String, sessionCookie: String? = null,
+                    personalizedRequestsEnabled: Boolean = sessionCookie != null): AudioStream? =
+        sources[sourceKey(id, sessionCookie.takeIf { personalizedRequestsEnabled })]?.takeIf { it.valid() }?.source
 
     fun invalidate(id: String) {
         sources.keys.removeIf { it == id || it.startsWith("$id|") }
@@ -192,19 +204,7 @@ object YouTube {
 
     fun invalidateAll() { sources.clear() }
 
-    private fun resolve(id: String, sessionCookie: String?): AudioSource {
-        if (sessionCookie != null) return authenticatedWebAudio.resolve(id, sessionCookie)
-        return resolveWithPublicWeb(
-            primary = { resolveNewPipe(id) },
-            web = { webAudio.resolve(id) },
-            observe = { stage, error ->
-                diagnostic("audio.fallback", labels = mapOf("stage" to stage.name), error = error)
-                onAudioFallback?.invoke(id, stage, error)
-            }
-        )
-    }
-
-    private fun resolveNewPipe(id: String): AudioSource = try {
+    internal fun resolveNewPipe(id: String): AudioStream = try {
         val extractor = ServiceList.YouTube.getStreamExtractor("https://www.youtube.com/watch?v=" + id)
         extractor.fetchPage()
         val streams = extractor.audioStreams
@@ -214,7 +214,7 @@ object YouTube {
                 "sizeBytes" to (stream.itagItem?.contentLength ?: -1L)),
                 mapOf("delivery" to stream.deliveryMethod.name, "direct" to stream.isUrl.toString()))
         }
-        selectDirectAudio(streams) ?: throw IOException("No direct audio stream available")
+        selectDirectAudio(streams) ?: throw WebAudioException(WebFallbackStage.NO_DIRECT_AUDIO)
     } catch (error: ContentNotAvailableException) {
         throw accessException(error)
     } catch (error: SignInConfirmNotBotException) {
@@ -274,7 +274,14 @@ internal fun sapisidAuthorization(cookieHeader: String): String? {
     }.joinToString(" ")
 }
 
-internal fun selectDirectAudio(streams: List<AudioStream>): AudioSource? = streams.asSequence()
+internal fun selectDirectAudio(streams: List<NewPipeAudioStream>): AudioStream? = streams.asSequence()
     .filter { it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
-    .mapNotNull { directAudioSource(it.content, it.itagItem?.contentLength, it.averageBitrate) }
+    .mapNotNull { stream ->
+        directAudioSource(stream.content, stream.itagItem?.contentLength, stream.averageBitrate)?.let { source ->
+            source.copy(
+                expiresAtEpochSeconds = source.url.toHttpUrlOrNull()?.queryParameter("expire")?.toLongOrNull(),
+                    metadata = mapOf("source" to "newpipe", "itag" to stream.itagItem?.id?.toString().orEmpty())
+            )
+        }
+    }
     .maxByOrNull { it.bitrateKbps }

@@ -28,6 +28,8 @@ import com.musichub.MainActivity
 import com.musichub.core.AutoSaveGate
 import com.musichub.core.DEFAULT_SEARCH_PAGE_SIZE
 import com.musichub.core.audioAccessFailure
+import com.musichub.extractor.AudioResolutionFailure
+import com.musichub.extractor.audioResolutionFailure
 import com.musichub.core.hasTerminalAudioAccessFailure
 import com.musichub.core.audioCacheKey
 import com.musichub.core.PlaybackState
@@ -70,7 +72,6 @@ class PlaybackService : MediaSessionService() {
     private fun attempt(id: String) = attempts.getOrPut(id) { UUID.randomUUID().toString() }
     private var selectedId: String? = null
     private val refreshedSources = mutableSetOf<String>()
-    private val botRetries = mutableSetOf<String>()
     private val authenticatedAudioIds = ConcurrentHashMap.newKeySet<String>()
     private fun trace(id: String?) = if (id != null && isTrackId(id))
         mapOf("videoId" to id, "attemptId" to attempt(id)) else emptyMap()
@@ -116,13 +117,16 @@ class PlaybackService : MediaSessionService() {
                 musicHub.diagnostics.log("audio.local", labels = labels)
                 spec.withUri(Uri.fromFile(local))
             } else try {
-                val sessionCookie = if (disablePersonalizedRequests || !voiceSession.exists) null else voiceSession.read()
-                if (sessionCookie == null) authenticatedAudioIds.remove(id) else authenticatedAudioIds.add(id)
-                val source = YouTube.audio(id, labels.getValue("attemptId"), sessionCookie)
+                val sessionCookie = if (voiceSession.exists) voiceSession.read() else null
+                val personalized = !disablePersonalizedRequests && sessionCookie != null
+                if (personalized) authenticatedAudioIds.add(id) else authenticatedAudioIds.remove(id)
+                val source = YouTube.audio(id, labels.getValue("attemptId"), sessionCookie,
+                    personalizedRequestsEnabled = !disablePersonalizedRequests)
                 musicHub.diagnostics.log("playback.resolve.completed", mapOf(
                     "elapsedMs" to android.os.SystemClock.elapsedRealtime() - started,
                     "bitrateKbps" to source.bitrateKbps.toLong(), "sizeBytes" to (source.sizeBytes ?: -1L)), labels)
-                spec.buildUpon().setUri(source.url).setKey(audioCacheKey(id, source))
+                spec.buildUpon().setUri(source.url).setHttpRequestHeaders(source.headers)
+                    .setKey(audioCacheKey(id, source))
                     .setFlags(spec.flags or DataSpec.FLAG_ALLOW_CACHE_FRAGMENTATION).build()
             } catch (error: Exception) {
                 musicHub.diagnostics.log("playback.resolve.failed",
@@ -192,7 +196,6 @@ class PlaybackService : MediaSessionService() {
                     }
                     if (selectedId != id || reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) {
                         refreshedSources.clear()
-                        botRetries.clear()
                         authenticatedAudioIds.clear()
                     }
                     selectedId = id
@@ -227,8 +230,10 @@ class PlaybackService : MediaSessionService() {
                 val trackId = player.currentMediaItem?.mediaId
                 val status = error.audioHttpStatus()
                 val failure = error.audioAccessFailure()
+                val resolutionFailure = error.audioResolutionFailure()
                 if (trackId != null && trackId in authenticatedAudioIds &&
-                    (failure?.status == com.musichub.core.AccessStatus.LOGIN_REQUIRED ||
+                    (resolutionFailure == AudioResolutionFailure.SESSION_EXPIRED ||
+                        failure?.status == com.musichub.core.AccessStatus.LOGIN_REQUIRED ||
                         failure?.reason == com.musichub.core.AccessReason.LOGIN)) {
                     YouTube.invalidate(trackId)
                     attempts.remove(trackId)
@@ -238,20 +243,6 @@ class PlaybackService : MediaSessionService() {
                     scope.launch(Dispatchers.IO) {
                         runCatching { voiceSession.clear() }
                         musicHub.youtubeSessionExpired.emit(Unit)
-                    }
-                    return
-                }
-                if (trackId != null && trackId in authenticatedAudioIds && failure?.reason == com.musichub.core.AccessReason.BOT &&
-                    botRetries.add(trackId)) {
-                    val resume = player.playWhenReady
-                    musicHub.diagnostics.log("playback.botRetry.scheduled", mapOf("delayMs" to BOT_RETRY_DELAY_MS),
-                        trace(trackId), error)
-                    scope.launch {
-                        delay(BOT_RETRY_DELAY_MS)
-                        if (player.currentMediaItem?.mediaId == trackId) {
-                            player.prepare()
-                            if (resume) player.play()
-                        }
                     }
                     return
                 }
@@ -266,10 +257,16 @@ class PlaybackService : MediaSessionService() {
                     if (resume) player.play()
                     return
                 }
-                if (failure?.reason == com.musichub.core.AccessReason.BOT)
-                    musicHub.playbackNotice.tryEmit("YouTube отклонил запрос. Подождите немного и повторите.")
-                if (failure?.reason == com.musichub.core.AccessReason.NO_DIRECT_AUDIO)
-                    musicHub.playbackNotice.tryEmit("Не удалось получить пригодный аудиопоток YouTube.")
+                when {
+                    resolutionFailure == AudioResolutionFailure.BOT || failure?.reason == com.musichub.core.AccessReason.BOT ->
+                        musicHub.playbackNotice.tryEmit("YouTube отклонил запрос после повтора. Попробуйте позже.")
+                    resolutionFailure == AudioResolutionFailure.NO_AUDIO_FORMAT || failure?.reason == com.musichub.core.AccessReason.NO_DIRECT_AUDIO ->
+                        musicHub.playbackNotice.tryEmit("YouTube не предоставил пригодный аудиопоток для этого видео.")
+                    resolutionFailure == AudioResolutionFailure.NETWORK ->
+                        musicHub.playbackNotice.tryEmit("Не удалось получить аудио из YouTube. Проверьте подключение.")
+                    resolutionFailure == AudioResolutionFailure.OTHER ->
+                        musicHub.playbackNotice.tryEmit("YouTube отклонил запрос. Этот трек сейчас недоступен.")
+                }
                 musicHub.diagnostics.log("playback.failed", mapOf("code" to error.errorCode.toLong(),
                     "positionMs" to player.currentPosition, "httpStatus" to (status?.toLong() ?: -1L)),
                     trace(trackId) + mapOf("errorCodeName" to error.errorCodeName) + failure?.labels().orEmpty(), error)
@@ -433,5 +430,3 @@ private fun Throwable.audioHttpStatus(): Int? {
     }
     return null
 }
-
-private val BOT_RETRY_DELAY_MS = 5_000L

@@ -17,7 +17,14 @@ data class Track(
 fun isTrackId(id: String): Boolean = id.length == 11 &&
     id.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '_' || it == '-' }
 
-data class AudioSource(val url: String, val sizeBytes: Long?, val bitrateKbps: Int) {
+data class AudioStream(
+    val url: String,
+    val sizeBytes: Long?,
+    val bitrateKbps: Int,
+    val headers: Map<String, String> = emptyMap(),
+    val expiresAtEpochSeconds: Long? = null,
+    val metadata: Map<String, String> = emptyMap()
+) {
     fun estimatedBytes(durationMs: Long): Long? =
         sizeBytes?.takeIf { it > 0 } ?: estimateBytes(bitrateKbps, durationMs)
 }

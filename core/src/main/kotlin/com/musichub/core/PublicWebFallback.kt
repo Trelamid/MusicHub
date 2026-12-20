@@ -13,8 +13,8 @@ fun AudioAccessFailure.canTryPublicWeb(): Boolean =
         reason in setOf(AccessReason.UNAVAILABLE, AccessReason.APP_REJECTED)
 
 /** Try at most one anonymous WEB resolution after an eligible primary failure. */
-fun resolveWithPublicWeb(primary: () -> AudioSource, web: () -> AudioSource,
-                         observe: (WebFallbackStage, Throwable?) -> Unit): AudioSource {
+fun resolveWithPublicWeb(primary: () -> AudioStream, web: () -> AudioStream,
+                         observe: (WebFallbackStage, Throwable?) -> Unit): AudioStream {
     return try {
         primary()
     } catch (original: AudioAccessException) {
@@ -81,7 +81,7 @@ fun publicAudioUrlRejection(url: String): String? {
 
 fun isPublicAudioUrl(url: String): Boolean = publicAudioUrlRejection(url) == null
 
-fun publicAudioSource(url: String, mime: String, contentLength: Long?, bitrateBps: Long): AudioSource? {
+fun publicAudioSource(url: String, mime: String, contentLength: Long?, bitrateBps: Long): AudioStream? {
     if (mime.substringBefore(';').trim().lowercase(Locale.ROOT) !in setOf("audio/mp4", "audio/webm", "audio/ogg", "audio/mpeg", "audio/aac") ||
         bitrateBps <= 0 || !isPublicAudioUrl(url)) return null
     return directAudioSource(url, contentLength, (bitrateBps / 1_000).coerceIn(1, Int.MAX_VALUE.toLong()).toInt())

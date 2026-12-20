@@ -3,7 +3,7 @@ package com.musichub.core
 import java.net.URI
 import java.net.URISyntaxException
 
-fun directAudioSource(url: String, contentLength: Long?, bitrateKbps: Int): AudioSource? {
+fun directAudioSource(url: String, contentLength: Long?, bitrateKbps: Int): AudioStream? {
     val uri = try {
         URI(url)
     } catch (_: URISyntaxException) {
@@ -15,5 +15,5 @@ fun directAudioSource(url: String, contentLength: Long?, bitrateKbps: Int): Audi
             ?.filter { it.startsWith("clen=") }
             ?.mapNotNull { it.substringAfter('=').toLongOrNull()?.takeIf { bytes -> bytes > 0 } }
             ?.firstOrNull()
-    return AudioSource(url, size, bitrateKbps)
+    return AudioStream(url, size, bitrateKbps)
 }

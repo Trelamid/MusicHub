@@ -13,14 +13,15 @@ import androidx.work.WorkerParameters
 import com.musichub.R
 import com.musichub.core.AudioHttpException
 import com.musichub.core.AudioProgress
-import com.musichub.core.AudioSource
+import com.musichub.core.AudioStream
 import com.musichub.core.AudioTransferProgress
 import com.musichub.core.Track
-import com.musichub.core.audioAccessFailure
 import com.musichub.core.hasTerminalAudioAccessFailure
 import com.musichub.core.AccessReason
 import com.musichub.core.AccessStatus
+import com.musichub.core.audioAccessFailure
 import com.musichub.extractor.YouTube
+import com.musichub.extractor.audioResolutionFailure
 import com.musichub.musicHub
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.CancellationException
@@ -40,7 +41,6 @@ import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 
 class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    private companion object { const val BOT_RETRY_DELAY_MS = 5_000L }
     private val app get() = applicationContext.musicHub
     private val manager get() = applicationContext.getSystemService(NotificationManager::class.java)
     private val notificationId get() = (id.hashCode() and Int.MAX_VALUE).coerceAtLeast(1)
@@ -65,26 +65,20 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
             val part = app.library.temporaryFile(track.id)
             temporary = part
             val settings = app.settings.values.first()
-            val sessionCookie = if (!settings.disablePersonalizedRequests && app.youtubeSession.exists)
-                app.youtubeSession.read() else null
-            var botRetryCount = 0
+            val sessionCookie = if (app.youtubeSession.exists) app.youtubeSession.read() else null
             var attempt = 0
             while (true) {
                 setProgress(snapshot().data())
                 log("download.resolving")
-                val cached = YouTube.cachedAudio(track.id, sessionCookie) != null
+                val cached = YouTube.cachedAudio(track.id, sessionCookie,
+                    personalizedRequestsEnabled = !settings.disablePersonalizedRequests) != null
                 val source = try {
-                    YouTube.audio(track.id, java.util.UUID.randomUUID().toString(), sessionCookie)
+                    YouTube.audio(track.id, java.util.UUID.randomUUID().toString(), sessionCookie,
+                        personalizedRequestsEnabled = !settings.disablePersonalizedRequests)
                 } catch (error: Exception) {
                     val failure = error.audioAccessFailure()
-                    if (sessionCookie != null && failure?.reason == AccessReason.BOT && botRetryCount == 0) {
-                        botRetryCount++
-                        log("download.botRetry.scheduled", extra = mapOf("delayMs" to BOT_RETRY_DELAY_MS))
-                        delay(BOT_RETRY_DELAY_MS)
-                        continue
-                    }
-                    if (sessionCookie != null && (failure?.status == AccessStatus.LOGIN_REQUIRED ||
-                        failure?.reason == AccessReason.LOGIN)) {
+                    if (sessionCookie != null && !settings.disablePersonalizedRequests &&
+                        (failure?.status == AccessStatus.LOGIN_REQUIRED || failure?.reason == AccessReason.LOGIN)) {
                         runCatching { app.youtubeSession.clear() }
                         app.youtubeSessionExpired.emit(Unit)
                     }
@@ -140,13 +134,13 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
                 Result.retry()
             } else Result.failure(snapshot().copy(finishedAt = System.currentTimeMillis(),
                 accessStatus = failure?.status?.name.orEmpty(),
-                accessReason = failure?.reason?.name.orEmpty()).data())
+                accessReason = error.audioResolutionFailure()?.name ?: failure?.reason?.name.orEmpty()).data())
         } finally {
             temporary?.delete()
         }
     }
 
-    private suspend fun transfer(track: Track, source: AudioSource, target: File): Long = coroutineScope {
+    private suspend fun transfer(track: Track, source: AudioStream, target: File): Long = coroutineScope {
         val progress = AudioTransferProgress(::now).apply { begin("single", source.sizeBytes) }
         val previousNetwork = report.networkBytes
         var sampleAt = now()
@@ -231,6 +225,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
         app.diagnostics.log(event, state.numbers() + extra,
             mapOf("job" to jobLabel, "phase" to state.phase.name, "strategy" to state.strategy) +
                 error?.audioAccessFailure()?.labels().orEmpty() +
+                error?.audioResolutionFailure()?.let { mapOf("audioFailure" to it.name) }.orEmpty() +
                 inputData.getString("id")?.let { mapOf("trackKey" to it.hashCode().toUInt().toString(16)) }.orEmpty(), error)
     }
 

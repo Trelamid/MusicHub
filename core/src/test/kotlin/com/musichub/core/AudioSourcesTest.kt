@@ -7,12 +7,12 @@ import kotlin.test.assertNull
 class AudioSourcesTest {
     @Test fun metadataWins() {
         val url = "https://audio.example.test/play?clen=200"
-        assertEquals(AudioSource(url, 100, 128), directAudioSource(url, 100, 128))
+        assertEquals(AudioStream(url, 100, 128), directAudioSource(url, 100, 128))
     }
 
     @Test fun queryLengthFallback() {
         val url = "https://audio.example.test/play?x=1&clen=4096&sig=a%2Bb"
-        assertEquals(AudioSource(url, 4096, 128), directAudioSource(url, -1, 128))
+        assertEquals(AudioStream(url, 4096, 128), directAudioSource(url, -1, 128))
     }
 
     @Test fun bitrateFallback() {

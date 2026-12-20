@@ -24,7 +24,7 @@ private const val MAX_RESUMABLE_BYTES = 128L * 1024 * 1024
 private const val PARTS_BUDGET = 256L * 1024 * 1024
 
 /** Persist only a digest, and reuse across URL refreshes only with matching media identity. */
-fun audioCacheKey(id: String, source: AudioSource): String {
+fun audioCacheKey(id: String, source: AudioStream): String {
     require(isTrackId(id))
     val uri = URI(source.url)
     val values = uri.rawQuery.orEmpty().split('&').mapNotNull { item ->

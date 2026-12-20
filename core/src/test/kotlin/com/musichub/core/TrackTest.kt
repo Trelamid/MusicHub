@@ -20,8 +20,8 @@ class TrackTest {
         assertNull(estimateBytes(-1, 180_000))
         assertNull(estimateBytes(128, 0))
         assertNull(estimateBytes(128, Long.MAX_VALUE))
-        assertEquals(42L, AudioSource("https://example.org", 42, 128).estimatedBytes(180_000))
-        assertEquals(2_880_000L, AudioSource("https://example.org", null, 128).estimatedBytes(180_000))
+        assertEquals(42L, AudioStream("https://example.org", 42, 128).estimatedBytes(180_000))
+        assertEquals(2_880_000L, AudioStream("https://example.org", null, 128).estimatedBytes(180_000))
     }
 
     @Test fun sizes() {

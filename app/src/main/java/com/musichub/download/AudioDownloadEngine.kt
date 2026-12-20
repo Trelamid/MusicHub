@@ -5,7 +5,7 @@ import android.os.SystemClock
 import com.musichub.core.AudioCacheReader
 import com.musichub.core.AudioRangeTransfer
 import com.musichub.core.AudioResponse
-import com.musichub.core.AudioSource
+import com.musichub.core.AudioStream
 import com.musichub.core.AudioTransferProgress
 import com.musichub.core.AudioTransport
 import com.musichub.core.audioCacheKey
@@ -24,7 +24,7 @@ class AudioDownloadEngine(context: Context, private val playbackCache: PlaybackC
     private val parts = File(context.cacheDir, "audio-parts")
     private val mutex = Mutex()
 
-    suspend fun transfer(id: String, source: AudioSource, target: File,
+    suspend fun transfer(id: String, source: AudioStream, target: File,
                          progress: AudioTransferProgress): Long = mutex.withLock {
         priority.downloading(true)
         try {
@@ -32,6 +32,7 @@ class AudioDownloadEngine(context: Context, private val playbackCache: PlaybackC
             val transport = AudioTransport { range, read ->
                 val request = Request.Builder().url(source.url)
                     .header("User-Agent", YouTube.USER_AGENT).header("Accept-Encoding", "identity")
+                    .apply { source.headers.forEach { (name, value) -> header(name, value) } }
                     .apply { range?.let { header("Range", it.header) } }.build()
                 YouTube.httpClient.newCall(request).consume { response ->
                     val body = response.body

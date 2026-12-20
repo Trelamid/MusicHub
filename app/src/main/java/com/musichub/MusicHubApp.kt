@@ -14,6 +14,8 @@ import com.musichub.download.AudioDownloadEngine
 import com.musichub.network.AudioPriority
 import com.musichub.player.PlaybackCache
 import com.musichub.extractor.YouTube
+import com.musichub.recommendations.YouTubeSessionStore
+import kotlinx.coroutines.flow.MutableSharedFlow
 import com.musichub.diagnostics.Diagnostics
 import com.musichub.update.UpdateController
 import kotlinx.coroutines.CoroutineScope
@@ -27,6 +29,9 @@ class MusicHubApp : Application() {
     val playerStore by lazy { PlayerStore(this) }
     val downloads by lazy { Downloads(this) }
     val settings by lazy { SettingsStore(this) }
+    internal val youtubeSession by lazy { YouTubeSessionStore(this) }
+    internal val youtubeSessionExpired = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    internal val playbackNotice = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val diagnostics by lazy { Diagnostics(this) }
     internal val updates by lazy { UpdateController(this, diagnostics) }
     val audioPriority = AudioPriority()

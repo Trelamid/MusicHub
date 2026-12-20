@@ -143,6 +143,20 @@ fun SettingsScreen(settings: AppSettings, model: MusicViewModel, onLinkAccount: 
                 Text("Очистить логи")
             }
         }
+        SettingsGroup("Сеть и приватность") {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                .toggleable(value = settings.disablePersonalizedRequests, role = Role.Switch,
+                    onValueChange = model::setDisablePersonalizedRequests)
+                .padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Отключить персонализированные запросы", fontWeight = FontWeight.Medium)
+                    Text("Для аудио использовать публичный NewPipe, даже если YouTube аккаунт подключён.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(checked = settings.disablePersonalizedRequests, onCheckedChange = null)
+            }
+        }
         SettingsGroup("Обновления") {
             UpdateSettings(model.updates)
         }

@@ -25,7 +25,8 @@ data class AppSettings(
     val autoSave: Boolean = false,
     val searchPageSize: Int = DEFAULT_SEARCH_PAGE_SIZE,
     val searchSort: TrackSort = TrackSort.ORIGINAL,
-    val librarySort: TrackSort = TrackSort.ORIGINAL
+    val librarySort: TrackSort = TrackSort.ORIGINAL,
+    val disablePersonalizedRequests: Boolean = false
 )
 
 private val Context.settingsData by preferencesDataStore("settings")
@@ -37,13 +38,15 @@ class SettingsStore(private val store: DataStore<Preferences>) {
     private val pageSizeKey = intPreferencesKey("search_page_size")
     private val searchSortKey = stringPreferencesKey("search_sort")
     private val librarySortKey = stringPreferencesKey("library_sort")
+    private val disablePersonalizedRequestsKey = booleanPreferencesKey("disable_personalized_requests")
     val values = store.data
         .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
         .map { preferences ->
             val theme = AppTheme.entries.firstOrNull { it.name == preferences[themeKey] } ?: AppTheme.DARK
             AppSettings(theme, preferences[autoSaveKey] ?: false, searchPageSize(preferences[pageSizeKey]),
                 trackSort(preferences[searchSortKey], SEARCH_SORTS),
-                trackSort(preferences[librarySortKey], LIBRARY_SORTS))
+                trackSort(preferences[librarySortKey], LIBRARY_SORTS),
+                preferences[disablePersonalizedRequestsKey] ?: false)
         }
 
     suspend fun setTheme(theme: AppTheme) {
@@ -64,5 +67,9 @@ class SettingsStore(private val store: DataStore<Preferences>) {
 
     suspend fun setLibrarySort(order: TrackSort) {
         store.edit { it[librarySortKey] = trackSort(order.name, LIBRARY_SORTS).name }
+    }
+
+    suspend fun setDisablePersonalizedRequests(disabled: Boolean) {
+        store.edit { it[disablePersonalizedRequestsKey] = disabled }
     }
 }

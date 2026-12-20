@@ -81,6 +81,9 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
     }
+        viewModelScope.launch {
+            app.playbackNotice.collect { _message.value = it }
+        }
 
     fun openSharedTrack(id: String) {
         if (!isTrackId(id)) { invalidSharedLink(); return }
@@ -238,6 +241,11 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     fun setTheme(theme: AppTheme) = settingAction { app.settings.setTheme(theme) }
 
     fun setAutoSave(enabled: Boolean) = settingAction { app.settings.setAutoSave(enabled) }
+
+    fun setDisablePersonalizedRequests(disabled: Boolean) = settingAction {
+        app.settings.setDisablePersonalizedRequests(disabled)
+        YouTube.invalidateAll()
+    }
 
     fun setSearchSort(order: TrackSort) = settingAction { app.settings.setSearchSort(order) }
 

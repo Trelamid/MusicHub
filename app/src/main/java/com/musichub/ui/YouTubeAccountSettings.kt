@@ -74,7 +74,7 @@ internal fun YouTubeAccountSettings(controller: HomeRecommendationsController, o
 
 internal fun homeFailureMessage(failure: HomeFailure): String = when (failure) {
     HomeFailure.INVALID_SESSION -> "Войдите в YouTube."
-    HomeFailure.SESSION_REJECTED -> "YouTube не подтвердил вход."
+    HomeFailure.SESSION_REJECTED -> "Сессия YouTube истекла или отклонена. Подключите аккаунт заново."
     HomeFailure.UNSUPPORTED -> "Рекомендации YouTube недоступны."
     HomeFailure.NETWORK -> "Проверьте соединение."
     HomeFailure.STORAGE -> "Не удалось сохранить данные входа."

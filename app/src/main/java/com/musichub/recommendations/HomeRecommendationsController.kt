@@ -10,6 +10,7 @@ import com.musichub.core.HomeFailure
 import com.musichub.core.Track
 import com.musichub.core.youtubeSessionHeader
 import com.musichub.diagnostics.Diagnostics
+import com.musichub.musicHub
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -17,6 +18,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -64,6 +66,23 @@ class HomeRecommendationsController internal constructor(context: Context, priva
     private var cursor: HomeContinuation? = null
     private val consumedTokens = mutableSetOf<String>()
     private var feedVersion = 0L
+
+    init {
+        scope.launch {
+            app.musicHub.youtubeSessionExpired.collect {
+                request?.cancel()
+                request = null
+                profileRequest?.cancel()
+                profileRequest = null
+                lastAttempt = null
+                lastProfileAttempt = null
+                clearPagination()
+                runCatching { withContext(Dispatchers.IO) { store.clear() } }
+                changeSearchAccount(false)
+                _state.value = HomeRecommendationsUi(accountFailure = HomeFailure.SESSION_REJECTED)
+            }
+        }
+    }
 
     fun setVisible(show: Boolean) {
         visible = show

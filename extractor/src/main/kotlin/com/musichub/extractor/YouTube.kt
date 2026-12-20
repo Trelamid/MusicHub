@@ -31,6 +31,7 @@ import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.extractor.stream.StreamType
 import java.io.IOException
+import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
@@ -43,7 +44,7 @@ object YouTube {
     @Volatile var onHttpResult: ((String, Int?, Long, Throwable?) -> Unit)? = null
     @Volatile var onAudioFallback: ((String, WebFallbackStage, Throwable?) -> Unit)? = null
     @Volatile var onAudioDiagnostic: ((String, Map<String, Long>, Map<String, String>, Throwable?) -> Unit)? = null
-    private data class AudioTrace(val id: String, val attempt: String)
+    private data class AudioTrace(val id: String, val attempt: String, val sessionCookie: String?)
     private val audioTrace = ThreadLocal<AudioTrace>()
 
     private fun diagnostic(event: String, numbers: Map<String, Long> = emptyMap(),
@@ -125,27 +126,33 @@ object YouTube {
         return Track(id, extractor.name.orEmpty(), extractor.uploaderName.orEmpty(), length * 1000)
     }
 
-    fun audio(id: String): AudioSource = audio(id, java.util.UUID.randomUUID().toString())
+    fun audio(id: String): AudioSource = audio(id, java.util.UUID.randomUUID().toString(), null)
 
-    fun audio(id: String, attemptId: String): AudioSource {
+    fun audio(id: String, attemptId: String, sessionCookie: String? = null): AudioSource {
         require(isTrackId(id))
         val previousTrace = audioTrace.get()
-        audioTrace.set(AudioTrace(id, attemptId))
+        audioTrace.set(AudioTrace(id, attemptId, sessionCookie))
         try {
-            return resolveCached(id)
+            return resolveCached(id, sessionCookie)
         } finally {
             if (previousTrace == null) audioTrace.remove() else audioTrace.set(previousTrace)
         }
     }
 
-    private fun resolveCached(id: String): AudioSource {
+    private fun sourceKey(id: String, sessionCookie: String?): String = if (sessionCookie == null) id else {
+        val digest = MessageDigest.getInstance("SHA-256").digest(sessionCookie.toByteArray(Charsets.UTF_8))
+        id + "|auth:" + digest.joinToString("") { "%02x".format(it.toInt() and 255) }
+    }
+
+    private fun resolveCached(id: String, sessionCookie: String?): AudioSource {
+        val key = sourceKey(id, sessionCookie)
         if (sources.size > 64) {
             sources.entries.removeIf { !it.value.valid() }
             if (sources.size > 64) sources.entries.minByOrNull { it.value.at }?.let {
                 sources.remove(it.key, it.value)
             }
         }
-        return requireNotNull(sources.compute(id) { _, previous ->
+        return requireNotNull(sources.compute(key) { _, previous ->
             if (previous != null && previous.valid()) {
                 diagnostic("audio.cache.hit", mapOf("ageMs" to TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - previous.at)))
                 previous
@@ -154,7 +161,7 @@ object YouTube {
                 val start = System.nanoTime()
                 diagnostic("audio.extract.start")
                 try {
-                    val source = resolve(id)
+                    val source = resolve(id, sessionCookie != null)
                     val url = source.url.toHttpUrlOrNull()
                     diagnostic("audio.source.selected", mapOf("bitrateKbps" to source.bitrateKbps.toLong(),
                         "sizeBytes" to (source.sizeBytes ?: -1L),
@@ -171,18 +178,26 @@ object YouTube {
         }).source
     }
 
-    fun cachedAudio(id: String): AudioSource? = sources[id]?.takeIf { it.valid() }?.source
+    fun cachedAudio(id: String, sessionCookie: String? = null): AudioSource? =
+        sources[sourceKey(id, sessionCookie)]?.takeIf { it.valid() }?.source
 
-    fun invalidate(id: String) { sources.remove(id) }
+    fun invalidate(id: String) {
+        sources.keys.removeIf { it == id || it.startsWith("$id|") }
+    }
 
-    private fun resolve(id: String): AudioSource = resolveWithPublicWeb(
-        primary = { resolveNewPipe(id) },
-        web = { webAudio.resolve(id) },
-        observe = { stage, error ->
-            diagnostic("audio.fallback", labels = mapOf("stage" to stage.name), error = error)
-            onAudioFallback?.invoke(id, stage, error)
-        }
-    )
+    fun invalidateAll() { sources.clear() }
+
+    private fun resolve(id: String, authenticated: Boolean): AudioSource {
+        if (authenticated) return resolveNewPipe(id)
+        return resolveWithPublicWeb(
+            primary = { resolveNewPipe(id) },
+            web = { webAudio.resolve(id) },
+            observe = { stage, error ->
+                diagnostic("audio.fallback", labels = mapOf("stage" to stage.name), error = error)
+                onAudioFallback?.invoke(id, stage, error)
+            }
+        )
+    }
 
     private fun resolveNewPipe(id: String): AudioSource = try {
         val extractor = ServiceList.YouTube.getStreamExtractor("https://www.youtube.com/watch?v=" + id)
@@ -210,11 +225,19 @@ object YouTube {
             val body = if (method == "GET" || method == "HEAD") null else
                 request.dataToSend()?.toRequestBody()
                     ?: if (method in setOf("POST", "PUT", "PATCH")) ByteArray(0).toRequestBody() else null
+            val url = request.url().toHttpUrlOrNull()
             val builder = okhttp3.Request.Builder().url(request.url()).method(method, body)
                 .header("User-Agent", USER_AGENT)
             request.headers().forEach { (name, values) ->
                 builder.removeHeader(name)
                 values.forEach { builder.addHeader(name, it) }
+            }
+            val sessionCookie = audioTrace.get()?.sessionCookie
+            val host = url?.host.orEmpty()
+            if (sessionCookie != null && url?.isHttps == true &&
+                (host == "youtube.com" || host.endsWith(".youtube.com"))) {
+                builder.header("Cookie", sessionCookie)
+                sapisidAuthorization(sessionCookie)?.let { builder.header("Authorization", it) }
             }
             return client.newCall(builder.build()).execute().use {
                 Response(it.code, it.message, it.headers.toMultimap(),
@@ -222,6 +245,27 @@ object YouTube {
             }
         }
     }
+}
+
+
+private fun sapisidAuthorization(cookieHeader: String): String? {
+    val cookies = cookieHeader.split(';').mapNotNull { item ->
+        val separator = item.indexOf('=')
+        if (separator <= 0) null else item.substring(0, separator).trim() to item.substring(separator + 1).trim()
+    }.toMap()
+    val timestamp = System.currentTimeMillis() / 1000
+    fun signed(name: String): String? {
+        val sid = cookies[name] ?: return null
+        val bytes = MessageDigest.getInstance("SHA-1")
+            .digest("$timestamp $sid https://www.youtube.com".toByteArray(Charsets.UTF_8))
+        return timestamp.toString() + "_" + bytes.joinToString("") { "%02x".format(it.toInt() and 255) }
+    }
+    val primary = signed("SAPISID") ?: signed("__Secure-3PAPISID") ?: return null
+    return buildList {
+        add("SAPISIDHASH $primary")
+        signed("__Secure-1PAPISID")?.let { add("SAPISID1PHASH $it") }
+        signed("__Secure-3PAPISID")?.let { add("SAPISID3PHASH $it") }
+    }.joinToString(" ")
 }
 
 internal fun selectDirectAudio(streams: List<AudioStream>): AudioSource? = streams.asSequence()

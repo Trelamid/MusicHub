@@ -69,14 +69,17 @@ class PlaybackService : MediaSessionService() {
     private fun attempt(id: String) = attempts.getOrPut(id) { UUID.randomUUID().toString() }
     private var selectedId: String? = null
     private val refreshedSources = mutableSetOf<String>()
+    private val botRetries = mutableSetOf<String>()
+    private val authenticatedAudioIds = ConcurrentHashMap.newKeySet<String>()
     private fun trace(id: String?) = if (id != null && isTrackId(id))
         mapOf("videoId" to id, "attemptId" to attempt(id)) else emptyMap()
 
     private var restored = false
     private var queueChangedBeforeRestore = false
     private var autoSave = false
+    @Volatile private var disablePersonalizedRequests = false
     private val autoSaveGate = AutoSaveGate()
-    private val voiceSession by lazy { YouTubeSessionStore(this) }
+    private val voiceSession by lazy { musicHub.youtubeSession }
     private val voiceSearch by lazy {
         YouTubeHomeClient(
             captureExtended = { musicHub.diagnostics.extendedLogs.value },
@@ -112,7 +115,9 @@ class PlaybackService : MediaSessionService() {
                 musicHub.diagnostics.log("audio.local", labels = labels)
                 spec.withUri(Uri.fromFile(local))
             } else try {
-                val source = YouTube.audio(id, labels.getValue("attemptId"))
+                val sessionCookie = if (disablePersonalizedRequests || !voiceSession.exists) null else voiceSession.read()
+                if (sessionCookie == null) authenticatedAudioIds.remove(id) else authenticatedAudioIds.add(id)
+                val source = YouTube.audio(id, labels.getValue("attemptId"), sessionCookie)
                 musicHub.diagnostics.log("playback.resolve.completed", mapOf(
                     "elapsedMs" to android.os.SystemClock.elapsedRealtime() - started,
                     "bitrateKbps" to source.bitrateKbps.toLong(), "sizeBytes" to (source.sizeBytes ?: -1L)), labels)
@@ -184,8 +189,11 @@ class PlaybackService : MediaSessionService() {
                     if (selectedId != id || reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) {
                         attempts[id] = UUID.randomUUID().toString()
                     }
-                    if (selectedId != id || reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT)
+                    if (selectedId != id || reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) {
                         refreshedSources.clear()
+                        botRetries.clear()
+                        authenticatedAudioIds.clear()
+                    }
                     selectedId = id
                     if (attempts.size > 128) attempts.keys.filter { it != id }.take(64).forEach { attempts.remove(it) }
                     val title = if (musicHub.diagnostics.extendedLogs.value)
@@ -217,6 +225,35 @@ class PlaybackService : MediaSessionService() {
             override fun onPlayerError(error: PlaybackException) {
                 val trackId = player.currentMediaItem?.mediaId
                 val status = error.audioHttpStatus()
+                val failure = error.audioAccessFailure()
+                if (trackId != null && trackId in authenticatedAudioIds &&
+                    (failure?.status == com.musichub.core.AccessStatus.LOGIN_REQUIRED ||
+                        failure?.reason == com.musichub.core.AccessReason.LOGIN)) {
+                    YouTube.invalidate(trackId)
+                    attempts.remove(trackId)
+                    player.pause()
+                    musicHub.diagnostics.log("youtube.audio.session.expired", labels = trace(trackId), error = error)
+                    musicHub.playbackNotice.tryEmit("Сессия YouTube истекла. Переподключите аккаунт в настройках.")
+                    scope.launch(Dispatchers.IO) {
+                        runCatching { voiceSession.clear() }
+                        musicHub.youtubeSessionExpired.emit(Unit)
+                    }
+                    return
+                }
+                if (trackId != null && trackId in authenticatedAudioIds && failure?.reason == com.musichub.core.AccessReason.BOT &&
+                    botRetries.add(trackId)) {
+                    val resume = player.playWhenReady
+                    musicHub.diagnostics.log("playback.botRetry.scheduled", mapOf("delayMs" to BOT_RETRY_DELAY_MS),
+                        trace(trackId), error)
+                    scope.launch {
+                        delay(BOT_RETRY_DELAY_MS)
+                        if (player.currentMediaItem?.mediaId == trackId) {
+                            player.prepare()
+                            if (resume) player.play()
+                        }
+                    }
+                    return
+                }
                 if (trackId != null && status != null && status in STALE_AUDIO_STATUSES &&
                     refreshedSources.add(trackId)) {
                     YouTube.invalidate(trackId)
@@ -228,9 +265,11 @@ class PlaybackService : MediaSessionService() {
                     if (resume) player.play()
                     return
                 }
+                if (failure?.reason == com.musichub.core.AccessReason.BOT)
+                    musicHub.playbackNotice.tryEmit("YouTube отклонил запрос. Подождите немного и повторите.")
                 musicHub.diagnostics.log("playback.failed", mapOf("code" to error.errorCode.toLong(),
                     "positionMs" to player.currentPosition, "httpStatus" to (status?.toLong() ?: -1L)),
-                    trace(trackId) + mapOf("errorCodeName" to error.errorCodeName) + error.audioAccessFailure()?.labels().orEmpty(), error)
+                    trace(trackId) + mapOf("errorCodeName" to error.errorCodeName) + failure?.labels().orEmpty(), error)
                 trackId?.let(YouTube::invalidate)
                 trackId?.let { attempts.remove(it) }
                 player.pause()
@@ -243,6 +282,10 @@ class PlaybackService : MediaSessionService() {
         scope.launch {
             musicHub.settings.values.collect {
                 autoSave = it.autoSave
+                if (disablePersonalizedRequests != it.disablePersonalizedRequests) {
+                    disablePersonalizedRequests = it.disablePersonalizedRequests
+                    YouTube.invalidateAll()
+                }
                 requestAutoSave()
             }
         }
@@ -387,3 +430,5 @@ private fun Throwable.audioHttpStatus(): Int? {
     }
     return null
 }
+
+private val BOT_RETRY_DELAY_MS = 5_000L

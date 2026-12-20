@@ -80,10 +80,10 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
-    }
         viewModelScope.launch {
             app.playbackNotice.collect { _message.value = it }
         }
+    }
 
     fun openSharedTrack(id: String) {
         if (!isTrackId(id)) { invalidSharedLink(); return }

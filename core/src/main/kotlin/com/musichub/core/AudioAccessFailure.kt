@@ -5,7 +5,8 @@ import java.util.Locale
 
 enum class AccessStatus { OK, UNPLAYABLE, ERROR, LOGIN_REQUIRED, LIVE_STREAM_OFFLINE, UNKNOWN }
 enum class AccessReason {
-    UNAVAILABLE, APP_REJECTED, REGION, AGE, PRIVATE, PREMIUM, PAID, ACCOUNT, BOT, LOGIN, TEMPORARY, NO_DIRECT_AUDIO, UNSUPPORTED_TRANSPORT, SABR_PROTOCOL, SABR_ACCESS_DENIED, WEB_NO_RESPONSE, WEB_UNSUPPORTED, WEB_FAILED, UNKNOWN
+    UNAVAILABLE, APP_REJECTED, REGION, AGE, PRIVATE, PREMIUM, PAID, ACCOUNT, BOT, LOGIN, TEMPORARY, NO_DIRECT_AUDIO, UNSUPPORTED_TRANSPORT, SABR_PROTOCOL, SABR_ACCESS_DENIED, WEB_NO_RESPONSE, WEB_UNSUPPORTED, WEB_FAILED, UNKNOWN,
+    GENERATION_FAILED, TOKEN_REJECTED, RUNTIME_UNAVAILABLE
 }
 
 data class AudioAccessFailure(val status: AccessStatus, val reason: AccessReason) {
@@ -45,6 +46,12 @@ fun Throwable.audioAccessFailure(): AudioAccessFailure? {
     var current: Throwable? = this
     repeat(12) {
         val error = current ?: return null
+        if (error is PoTokenFailure) return when (error) {
+            is PoTokenFailure.SessionExpired -> AudioAccessFailure(AccessStatus.LOGIN_REQUIRED, AccessReason.LOGIN)
+            is PoTokenFailure.GenerationFailed -> AudioAccessFailure(AccessStatus.ERROR, AccessReason.GENERATION_FAILED)
+            is PoTokenFailure.TokenRejected -> AudioAccessFailure(AccessStatus.ERROR, AccessReason.TOKEN_REJECTED)
+            is PoTokenFailure.RuntimeUnavailable -> AudioAccessFailure(AccessStatus.ERROR, AccessReason.RUNTIME_UNAVAILABLE)
+        }
         if (error is AudioAccessException) return error.failure
         if (error is UnsupportedAudioDeliveryException)
             return AudioAccessFailure(AccessStatus.OK, AccessReason.UNSUPPORTED_TRANSPORT)

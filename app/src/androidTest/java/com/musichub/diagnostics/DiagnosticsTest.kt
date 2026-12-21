@@ -39,12 +39,7 @@ class DiagnosticsTest {
             assertFalse(journal.exists())
             diagnostics.log("playback.failed", mapOf("code" to 2000L, "positionMs" to 42L),
                 mapOf("videoId" to "abcdefghijk", "attemptId" to "hidden"), IOException("secret"))
-            val minimal = journal.readText()
-            assertTrue(minimal.contains("playback.failed"))
-            assertTrue(minimal.contains("code=2000"))
-            assertFalse(minimal.contains("positionMs"))
-            assertFalse(minimal.contains("attemptId"))
-            assertFalse(minimal.contains("IOException"))
+            assertFalse(journal.exists())
             diagnostics.setExtendedLogs(true)
             diagnostics.log("playback.started", labels = mapOf("attemptId" to "visible"))
             assertTrue(journal.readText().contains("attemptId=visible"))
@@ -52,7 +47,7 @@ class DiagnosticsTest {
             diagnostics.logYouTubeResponse("html", 200, "text/html", 7, "fixture")
             assertTrue(dump.readText().contains("fixture"))
             diagnostics.logYouTubeResponse("html", 200, "application/json", 100,
-                """{"poToken":"secret-proof","cookie":"secret-cookie","sapisid":"secret-sid","authorization":"secret-auth","url":"https://example.test/?pot=secret-url"}""")
+                """{"poToken":"secret-proof","cookie":"secret-cookie","sapisid":"secret-sid","authorization":"secret-auth","url":"https://example.test/?pot=secret-url&ip=secret-ip","datasyncId":"secret-account","feedbackToken":"secret-feedback","undoToken":"secret-undo","trackingParams":"secret-tracking"}""")
             val redacted = dump.readText()
             assertFalse(redacted.contains("secret-"))
             // Simulate a large journal without thousands of synchronous writes.
@@ -66,6 +61,7 @@ class DiagnosticsTest {
             assertFalse(Diagnostics(context).extendedLogs.value)
             val before = journal.readText()
             diagnostics.log("playback.started")
+            diagnostics.log("playback.failed", mapOf("code" to 2000L))
             assertEquals(before, journal.readText())
             diagnostics.logYouTubeResponse("html", 200, "text/html", 7, "fixture")
             assertFalse(dump.exists())

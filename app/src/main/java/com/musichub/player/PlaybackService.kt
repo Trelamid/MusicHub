@@ -287,6 +287,7 @@ class PlaybackService : MediaSessionService() {
                         musicHub.playbackNotice.tryEmit("Не удалось получить аудио из YouTube. Проверьте подключение.")
                     resolutionFailure == AudioResolutionFailure.OTHER ->
                         musicHub.playbackNotice.tryEmit("YouTube отклонил запрос. Этот трек сейчас недоступен.")
+                    else -> musicHub.playbackNotice.tryEmit("Не удалось воспроизвести трек. Проверьте источник аудио.")
                 }
                 if (musicHub.diagnostics.extendedLogs.value) musicHub.diagnostics.log("playback.failed", mapOf("code" to error.errorCode.toLong(),
                     "positionMs" to player.currentPosition, "httpStatus" to (status?.toLong() ?: -1L)),

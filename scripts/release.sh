@@ -25,8 +25,19 @@ build_release() {
     mkdir -p "$out"
     work=$(mktemp -d "$out/.sign.XXXXXX")
     "$tools/zipalign" -P 16 -f 4 "$unsigned" "$work/aligned.apk"
-    "$tools/apksigner" sign --ks "$keystore" --ks-key-alias "$alias" \
-        --out "$work/signed.apk" "$work/aligned.apk"
+    (
+        set -- --ks "$keystore" --ks-key-alias "$alias"
+        if [[ "${RELEASE_GENERATE_UPDATES:-1}" == 0 && -f .env ]]; then
+            # Load local credentials only in the signing subshell.
+            source ./.env
+            if [[ -n "${RELEASE_KEYSTORE_PASSWORD:-}" ]]; then
+                export RELEASE_KEYSTORE_PASSWORD
+                export RELEASE_KEY_PASSWORD="${RELEASE_KEY_PASSWORD:-$RELEASE_KEYSTORE_PASSWORD}"
+                set -- "$@" --ks-pass env:RELEASE_KEYSTORE_PASSWORD --key-pass env:RELEASE_KEY_PASSWORD
+            fi
+        fi
+        "$tools/apksigner" sign "$@" --out "$work/signed.apk" "$work/aligned.apk"
+    )
     [[ -s "$work/signed.apk" ]] || fail 'Signed APK missing or empty.'
     "$tools/apksigner" verify --verbose --print-certs "$work/signed.apk"
     "$tools/zipalign" -c -P 16 -v 4 "$work/signed.apk"

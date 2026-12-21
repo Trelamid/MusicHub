@@ -1,5 +1,8 @@
 .DEFAULT_GOAL := run
 ifneq ($(filter release,$(MAKECMDGOALS)),)
+ifneq ($(filter install,$(MAKECMDGOALS)),)
+release: export RELEASE_GENERATE_UPDATES := 0
+endif
 install: export APK ?= app/build/outputs/signed/MusicHub.apk
 install: release
 endif

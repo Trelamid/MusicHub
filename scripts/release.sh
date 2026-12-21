@@ -32,16 +32,23 @@ build_release() {
     "$tools/zipalign" -c -P 16 -v 4 "$work/signed.apk"
     version_code=$(sed -n 's/^[[:space:]]*versionCode = \([0-9][0-9]*\).*/\1/p' app/build.gradle.kts)
     [[ "$version_code" =~ ^[0-9]+$ ]] || fail 'Invalid release versionCode.'
-    mkdir -p "$work/update"
-    generate_release_updates "$work/signed.apk" "$work/update" "$version" "$version_code"
-    [[ -s "$work/update/update.json" ]] || fail 'Update metadata missing.'
-    # Publish metadata last. make publish checks every hash before uploading.
-    for asset in "$work/update/"*.patch; do
-        [[ -f "$asset" ]] || continue
-        mv -f "$asset" "$out/"
-    done
+    if [[ "${RELEASE_GENERATE_UPDATES:-1}" != 0 ]]; then
+        mkdir -p "$work/update"
+        generate_release_updates "$work/signed.apk" "$work/update" "$version" "$version_code"
+        [[ -s "$work/update/update.json" ]] || fail 'Update metadata missing.'
+        for asset in "$work/update/"*.patch; do
+            [[ -f "$asset" ]] || continue
+            mv -f "$asset" "$out/"
+        done
+    else
+        # A local APK must not be published with metadata from an older build.
+        rm -f "$out/update.json"
+    fi
     mv -f "$work/signed.apk" "$apk"
-    mv -f "$work/update/update.json" "$out/update.json"
+    # Publish metadata last. make publish checks every hash before uploading.
+    if [[ -f "$work/update/update.json" ]]; then
+        mv -f "$work/update/update.json" "$out/update.json"
+    fi
     rm -rf -- "$work"
     work=''
     printf 'Verified release APK: %s\n' "$apk"

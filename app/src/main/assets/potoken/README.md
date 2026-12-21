@@ -39,3 +39,7 @@ SAPISID, Authorization or its local cache key to the bundle.
 
 The contract does not implement token issuance; interoperability and token
 validity depend on the supplied issuer and are not demonstrated by fake tests.
+The experimental integration uses the supplied token for both the player and
+media requests. Whether one token is accepted for both purposes, including
+SABR, requires real testing. A generic media HTTP 403 can have other causes;
+the existing stale URL refresh remains bounded independently.

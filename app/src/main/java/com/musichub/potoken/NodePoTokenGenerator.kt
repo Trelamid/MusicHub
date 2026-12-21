@@ -109,7 +109,7 @@ internal class NodePoTokenGenerator(
         bridge.onMessage = { channel, json ->
             if (channel == RESPONSE_CHANNEL && json.length <= 64 * 1024) {
                 val message = runCatching { JSONObject(json) }.getOrNull()
-                if (message?.optString("requestId") == id) {
+                if (message != null && message.optString("requestId") == id) {
                     answer.complete(decode(message))
                 }
             }

@@ -8,8 +8,8 @@ import java.io.InputStream
 import java.util.Base64
 
 /** Safe, fixed-format VOD subset. Never follows redirects, renews sessions or handles challenges. */
-class SabrProtocolException(val category: String, val denied: Boolean = false) :
-    IOException("SABR: $category")
+class SabrProtocolException(val category: String, val denied: Boolean = false,
+                            val httpStatus: Int? = null) : IOException("SABR: $category")
 
 const val SABR_MAX_AUDIO_BYTES = 128L * 1024 * 1024
 private const val MAX_RESPONSE = 16 * 1024 * 1024
@@ -207,8 +207,16 @@ class SabrSession(private val format: AudioDelivery.Sabr, private val expectedBy
             message(19) {
                 message(1) {
                     // Same WEB client and version as the accepted player response.
+                    val web = format.webContext
+                    web.language?.let { text(1, it) }
+                    web.region?.let { text(2, it) }
                     number(16, 1)
                     text(17, format.clientVersion)
+                    web.osName?.let { text(18, it) }
+                    web.osVersion?.let { text(19, it) }
+                    web.acceptLanguage?.let { text(21, it) }
+                    web.utcOffsetMinutes?.let { number(67, it) }
+                    web.timeZone?.let { text(80, it) }
                 }
                 state.cookie?.let { bytes(3, it) }
                 state.active.forEach { type ->

@@ -7,6 +7,7 @@ import com.musichub.core.AudioAccessException
 import com.musichub.core.AudioStream
 import com.musichub.core.AudioDelivery
 import com.musichub.core.SabrProtocolException
+import com.musichub.core.SabrWebContext
 import com.musichub.core.WebAudioException
 import com.musichub.core.WebFallbackStage
 import com.musichub.core.classifyAudioAccessFailure
@@ -44,7 +45,7 @@ internal class AuthenticatedWebAudio(sharedClient: OkHttpClient,
         val htmlRequest = Request.Builder().url("https://www.youtube.com/watch?v=$id")
             .header("User-Agent", AUTH_WEB_USER_AGENT)
             .header("Accept", "text/html")
-            .header("Accept-Language", "en-US,en;q=0.8")
+            .header("Accept-Language", AUTH_WEB_ACCEPT_LANGUAGE)
             .header("Cookie", cookie)
             .build()
         val html = execute(htmlRequest, "bootstrap")
@@ -74,6 +75,7 @@ internal class AuthenticatedWebAudio(sharedClient: OkHttpClient,
         val request = Request.Builder().url(url)
             .header("User-Agent", AUTH_WEB_USER_AGENT)
             .header("Accept", "application/json")
+            .header("Accept-Language", AUTH_WEB_ACCEPT_LANGUAGE)
             .header("Origin", YOUTUBE_ORIGIN)
             .header("Referer", "$YOUTUBE_ORIGIN/watch?v=$id")
             .header("X-Origin", YOUTUBE_ORIGIN)
@@ -92,7 +94,10 @@ internal class AuthenticatedWebAudio(sharedClient: OkHttpClient,
             .build()
         val response = execute(request, "player")
         return parseAuthenticatedWebAudio(id, response, observe, captureExtended,
-            bootstrap.clientVersion.takeIf { bootstrap.clientName == "1" }) { format ->
+            clientVersion = bootstrap.clientVersion.takeIf { bootstrap.clientName == "1" },
+            webContext = sabrWebContext(bootstrap.context.getObject("client")),
+            resolveSabrUrl = { url -> YoutubeJavaScriptPlayerManager.getUrlWithThrottlingParameterDeobfuscated(id, url) }
+        ) { format ->
             resolveWebPlayerUrl(id, format, observe, captureExtended)
         }
     }
@@ -182,21 +187,26 @@ internal fun parsePublicWebAudio(id: String, html: String,
                                  resolveUrl: (JsonObject) -> String?): AudioStream {
     val json = publicPlayerJson(html) ?: throw WebAudioException(WebFallbackStage.NO_RESPONSE)
     val response = JsonParser.`object`().from(json)
-    return parseWebPlayerAudio(id, response, publicOnly = true, observe, captureExtended, null, resolveUrl)
+    return parseWebPlayerAudio(id, response, publicOnly = true, observe, captureExtended,
+        null, SabrWebContext(), { it }, resolveUrl)
 }
 
 internal fun parseAuthenticatedWebAudio(id: String, json: String,
                                         observe: (String, Map<String, Long>, Map<String, String>, Throwable?) -> Unit = { _, _, _, _ -> },
                                         captureExtended: () -> Boolean = { false },
                                         clientVersion: String? = null,
+                                        webContext: SabrWebContext = SabrWebContext(),
+                                        resolveSabrUrl: (String) -> String? = { null },
                                         resolveUrl: (JsonObject) -> String?): AudioStream =
     parseWebPlayerAudio(id, JsonParser.`object`().from(json), publicOnly = false, observe, captureExtended,
-        clientVersion, resolveUrl)
+        clientVersion, webContext, resolveSabrUrl, resolveUrl)
 
 private fun parseWebPlayerAudio(id: String, response: JsonObject, publicOnly: Boolean,
                                 observe: (String, Map<String, Long>, Map<String, String>, Throwable?) -> Unit,
                                 captureExtended: () -> Boolean,
                                 clientVersion: String?,
+                                webContext: SabrWebContext,
+                                resolveSabrUrl: (String) -> String?,
                                 resolveUrl: (JsonObject) -> String?): AudioStream {
     val details = response.getObject("videoDetails")
     val playability = response.getObject("playabilityStatus")
@@ -304,12 +314,33 @@ private fun parseWebPlayerAudio(id: String, response: JsonObject, publicOnly: Bo
     }
     // Only the endpoint and representation already granted by this WEB response are eligible.
     if (!publicOnly && streaming.has("serverAbrStreamingUrl") && candidates.isNotEmpty()) {
-        val sabrUrl = streaming.getString("serverAbrStreamingUrl")?.toHttpUrlOrNull()
-        if (sabrUrl == null || !sabrUrl.isHttps ||
-            (sabrUrl.host != "googlevideo.com" && !sabrUrl.host.endsWith(".googlevideo.com")) ||
-            sabrUrl.port != 443 || sabrUrl.encodedPath != "/videoplayback" ||
-            sabrUrl.username.isNotEmpty() || sabrUrl.password.isNotEmpty() || sabrUrl.fragment != null)
-            throw SabrProtocolException("invalid_endpoint")
+        val rawSabrUrl = streaming.getString("serverAbrStreamingUrl")
+            ?.toHttpUrlOrNull()?.takeIf(::isSabrEndpoint)
+            ?: throw SabrProtocolException("invalid_endpoint")
+        val hasN = rawSabrUrl.queryParameter("n") != null
+        if (captureExtended()) observe("audio.sabr.endpoint", emptyMap(), mapOf(
+            "hasN" to hasN.toString(),
+            "hasProofInUrl" to (rawSabrUrl.queryParameter("pot")?.isNotEmpty() == true).toString(),
+            "hasExpire" to (rawSabrUrl.queryParameter("expire") != null).toString()), null)
+        val sabrUrl = if (hasN) {
+            val processed = try { resolveSabrUrl(rawSabrUrl.toString()) }
+            catch (error: CancellationException) { throw error }
+            catch (error: InterruptedException) { Thread.currentThread().interrupt(); throw error }
+            catch (_: Exception) { throw SabrProtocolException("endpoint_processing_failed") }
+            val result = processed?.toHttpUrlOrNull()?.takeIf(::isSabrEndpoint)
+                ?: throw SabrProtocolException("endpoint_processing_failed")
+            // Preserve the server's signed endpoint and every other query field.
+            if (result.host != rawSabrUrl.host ||
+                (result.queryParameterNames - "n") != (rawSabrUrl.queryParameterNames - "n") ||
+                (rawSabrUrl.queryParameterNames - "n").any {
+                    result.queryParameterValues(it) != rawSabrUrl.queryParameterValues(it)
+                } || result.queryParameter("n").isNullOrEmpty())
+                throw SabrProtocolException("endpoint_processing_changed_identity")
+            result
+        } else rawSabrUrl
+        if (captureExtended()) observe("audio.sabr.endpoint.ready", emptyMap(), mapOf(
+            "processed" to hasN.toString(),
+            "hasProofInUrl" to (sabrUrl.queryParameter("pot")?.isNotEmpty() == true).toString()), null)
         val version = clientVersion?.takeIf { it.matches(Regex("[0-9.]{4,40}")) }
             ?: throw SabrProtocolException("missing_client_version")
         val config = response.getObject("playerConfig").getObject("mediaCommonConfig")
@@ -333,7 +364,7 @@ private fun parseWebPlayerAudio(id: String, response: JsonObject, publicOnly: Bo
         return AudioStream(
             delivery = AudioDelivery.Sabr(sabrUrl.toString(), itag, id, lastModified(sabrFormat),
                 sabrFormat.getString("xtags"), duration, config, version, safeAudioMime(sabrFormat),
-                sabrFormat.getObject("audioTrack").getString("id"), sabrFormat.getBoolean("isDrc")),
+                sabrFormat.getObject("audioTrack").getString("id"), sabrFormat.getBoolean("isDrc"), webContext),
             sizeBytes = (sabrFormat.getString("contentLength")?.toLongOrNull()
                 ?: sabrFormat.getLong("contentLength", -1)).takeIf { it > 0 },
             bitrateKbps = (bitrate(sabrFormat) / 1_000).coerceIn(1, Int.MAX_VALUE.toLong()).toInt(),
@@ -343,6 +374,27 @@ private fun parseWebPlayerAudio(id: String, response: JsonObject, publicOnly: Bo
         )
     }
     throw WebAudioException(WebFallbackStage.NO_DIRECT_AUDIO)
+}
+
+private fun isSabrEndpoint(url: okhttp3.HttpUrl): Boolean =
+    url.isHttps && (url.host == "googlevideo.com" || url.host.endsWith(".googlevideo.com")) &&
+        url.port == 443 && url.encodedPath == "/videoplayback" &&
+        url.username.isEmpty() && url.password.isEmpty() && url.fragment == null &&
+        url.querySize > 0
+
+private fun sabrWebContext(client: JsonObject): SabrWebContext {
+    fun field(key: String) = client.getString(key)?.takeIf {
+        it.isNotBlank() && it.length <= 128 && it.none(Char::isISOControl)
+    }
+    return SabrWebContext(
+        language = field("hl"),
+        region = field("gl"),
+        osName = field("osName"),
+        osVersion = field("osVersion"),
+        acceptLanguage = AUTH_WEB_ACCEPT_LANGUAGE,
+        utcOffsetMinutes = (client["utcOffsetMinutes"] as? Number)?.toLong()?.takeIf { it in -840..840 },
+        timeZone = field("timeZone")
+    )
 }
 
 private fun safeAudioMime(format: JsonObject): String =
@@ -389,4 +441,5 @@ private fun JsonObject.isProtected(): Boolean =
 
 private const val YOUTUBE_ORIGIN = "https://www.youtube.com"
 private const val AUTH_WEB_USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+private const val AUTH_WEB_ACCEPT_LANGUAGE = "en-US,en;q=0.8"
 private const val MAX_WEB_RESPONSE_BYTES = 6 * 1024 * 1024

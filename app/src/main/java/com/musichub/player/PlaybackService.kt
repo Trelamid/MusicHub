@@ -26,6 +26,7 @@ import com.musichub.MainActivity
 import com.musichub.core.AutoSaveGate
 import com.musichub.core.DEFAULT_SEARCH_PAGE_SIZE
 import com.musichub.core.audioAccessFailure
+import com.musichub.core.SabrProtocolException
 import com.musichub.extractor.AudioResolutionFailure
 import com.musichub.extractor.audioResolutionFailure
 import com.musichub.core.hasTerminalAudioAccessFailure
@@ -138,7 +139,8 @@ class PlaybackService : MediaSessionService() {
                 val uri = loadErrorInfo.loadEventInfo.dataSpec.uri
                 val id = if (uri.scheme == "musichub") uri.lastPathSegment else null
                 musicHub.diagnostics.log("playback.retry", mapOf("errorCount" to loadErrorInfo.errorCount.toLong(),
-                    "delayMs" to delay), trace(id), loadErrorInfo.exception)
+                    "delayMs" to if (delay == C.TIME_UNSET) -1L else delay),
+                    trace(id) + mapOf("decision" to if (delay == C.TIME_UNSET) "stop" else "retry"), loadErrorInfo.exception)
                 return delay
             }
         }
@@ -175,7 +177,7 @@ class PlaybackService : MediaSessionService() {
 
             override fun onLoadError(eventTime: AnalyticsListener.EventTime, loadEventInfo: LoadEventInfo,
                                      mediaLoadData: MediaLoadData, error: IOException, wasCanceled: Boolean) {
-                val status = (error as? HttpDataSource.InvalidResponseCodeException)?.responseCode ?: -1
+                val status = error.audioHttpStatus() ?: -1
                 musicHub.diagnostics.log("audio.load.failed", mapOf("httpStatus" to status.toLong(),
                     "bytes" to loadEventInfo.bytesLoaded, "elapsedMs" to loadEventInfo.loadDurationMs,
                     "canceled" to if (wasCanceled) 1L else 0L), trace(id(eventTime)), error)
@@ -240,6 +242,8 @@ class PlaybackService : MediaSessionService() {
                     return
                 }
                 if (trackId != null && status != null && status in STALE_AUDIO_STATUSES &&
+                    failure?.reason != com.musichub.core.AccessReason.SABR_ACCESS_DENIED &&
+                    failure?.reason != com.musichub.core.AccessReason.SABR_PROTOCOL &&
                     refreshedSources.add(trackId)) {
                     YouTube.invalidate(trackId)
                     musicHub.diagnostics.log("playback.source.refresh", mapOf(
@@ -425,6 +429,7 @@ private fun Throwable.audioHttpStatus(): Int? {
     repeat(12) {
         val error = cause ?: return null
         if (error is HttpDataSource.InvalidResponseCodeException) return error.responseCode
+        if (error is SabrProtocolException && error.httpStatus != null) return error.httpStatus
         cause = error.cause?.takeUnless { it === error }
     }
     return null

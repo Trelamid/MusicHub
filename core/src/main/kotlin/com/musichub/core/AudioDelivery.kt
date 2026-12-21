@@ -4,6 +4,17 @@ import java.io.IOException
 
 enum class AudioDeliveryKind { DIRECT_HTTP, SABR }
 
+/** Optional non-secret client attributes from the accepted WEB bootstrap. */
+data class SabrWebContext(
+    val language: String? = null,
+    val region: String? = null,
+    val osName: String? = null,
+    val osVersion: String? = null,
+    val acceptLanguage: String? = null,
+    val utcOffsetMinutes: Long? = null,
+    val timeZone: String? = null
+)
+
 /** Describes a representation's delivery without coupling metadata to a direct file URL. */
 sealed interface AudioDelivery {
     val kind: AudioDeliveryKind
@@ -25,7 +36,8 @@ sealed interface AudioDelivery {
         val clientVersion: String,
         val mimeType: String,
         val audioTrackId: String? = null,
-        val drc: Boolean = false
+        val drc: Boolean = false,
+        val webContext: SabrWebContext = SabrWebContext()
     ) : AudioDelivery {
         override val kind = AudioDeliveryKind.SABR
         override fun toString() = "Sabr(formatId=$formatId)"

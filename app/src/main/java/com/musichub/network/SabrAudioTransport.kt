@@ -68,6 +68,17 @@ class SabrAudioTransport(context: Context, private val diagnostics: Diagnostics)
     private fun request(format: AudioDelivery.Sabr, session: SabrSession): Request {
         val payload = session.requestBody()
         val url = endpoint(format).newBuilder().setQueryParameter("rn", (session.requestCount - 1).toString()).build()
+        if (diagnostics.extendedLogs.value) {
+            val now = System.currentTimeMillis() / 1000
+            diagnostics.log("audio.sabr.request", mapOf(
+                "request" to session.requestCount.toLong(), "payloadBytes" to payload.size.toLong(),
+                "expiresInSeconds" to (url.queryParameter("expire")?.toLongOrNull()?.minus(now) ?: -1L)),
+                mapOf("videoId" to format.videoId, "hasN" to (url.queryParameter("n") != null).toString(),
+                    "hasProofInUrl" to (url.queryParameter("pot")?.isNotEmpty() == true).toString(),
+                    "hasLanguage" to (format.webContext.language != null).toString(),
+                    "hasRegion" to (format.webContext.region != null).toString(),
+                    "hasOs" to (format.webContext.osName != null).toString()))
+        }
         return Request.Builder().url(url)
             .header("Accept", "application/vnd.yt-ump")
             .header("Accept-Encoding", "identity")
@@ -75,23 +86,40 @@ class SabrAudioTransport(context: Context, private val diagnostics: Diagnostics)
             .header("User-Agent", WEB_USER_AGENT)
             .header("Origin", "https://www.youtube.com")
             .header("Referer", "https://www.youtube.com/")
+            .apply { format.webContext.acceptLanguage?.let { header("Accept-Language", it) } }
             .post(payload.toRequestBody("application/x-protobuf".toMediaType())).build()
     }
 
-    private fun consumeResponse(response: Response, session: SabrSession): SabrBatch = try {
-        parseResponse(response, session)
+    private fun consumeResponse(response: Response, session: SabrSession, videoId: String): SabrBatch = try {
+        parseResponse(response, session, videoId)
     } catch (error: SabrProtocolException) {
         if (diagnostics.extendedLogs.value) diagnostics.log("audio.sabr.failed",
-            mapOf("request" to session.requestCount.toLong()),
-            mapOf("category" to error.category, "denied" to error.denied.toString()))
+            mapOf("request" to session.requestCount.toLong(), "httpStatus" to (error.httpStatus ?: response.code).toLong()),
+            mapOf("videoId" to videoId, "category" to error.category, "denied" to error.denied.toString()))
         throw error
     }
 
-    private fun parseResponse(response: Response, session: SabrSession): SabrBatch {
-        if (diagnostics.extendedLogs.value) diagnostics.log("audio.sabr.response",
-            mapOf("httpStatus" to response.code.toLong(), "request" to session.requestCount.toLong()))
+    private fun parseResponse(response: Response, session: SabrSession, videoId: String): SabrBatch {
+        if (diagnostics.extendedLogs.value) {
+            val contentType = response.body?.contentType()?.let { it.type + "/" + it.subtype }
+            diagnostics.log("audio.sabr.response", mapOf(
+                "httpStatus" to response.code.toLong(), "request" to session.requestCount.toLong(),
+                "declaredBytes" to (response.body?.contentLength() ?: -1L),
+                "headersMs" to (response.receivedResponseAtMillis - response.sentRequestAtMillis).coerceAtLeast(0L)),
+                mapOf("videoId" to videoId, "contentType" to when (contentType) {
+                    "application/vnd.yt-ump" -> "ump"
+                    "text/html" -> "html"
+                    "text/plain" -> "text"
+                    "application/json" -> "json"
+                    null -> "absent"
+                    else -> "other"
+                }, "hasAuthenticate" to (response.header("WWW-Authenticate") != null).toString(),
+                    "hasRetryAfter" to (response.header("Retry-After") != null).toString()))
+            if (response.code != 200) logRefusal(response, session, videoId)
+        }
         if (response.code != 200) throw SabrProtocolException("http_" + response.code,
-            response.code in 300..399 || response.code == 401 || response.code == 403 || response.code == 429)
+            response.code in 300..399 || response.code == 401 || response.code == 403 || response.code == 429,
+            httpStatus = response.code)
         val body = response.body ?: throw SabrProtocolException("empty_response")
         val type = body.contentType()?.let { it.type + "/" + it.subtype }
         if (type != "application/vnd.yt-ump" ||
@@ -107,12 +135,29 @@ class SabrAudioTransport(context: Context, private val diagnostics: Diagnostics)
         return batch
     }
 
+    /** Inspect only a bounded sample; store categories, never server URLs or credential values. */
+    private fun logRefusal(response: Response, session: SabrSession, videoId: String) {
+        val sample = try { response.peekBody(8192L).bytes() }
+        catch (_: IOException) { null }
+        val text = sample?.toString(Charsets.UTF_8)?.lowercase(java.util.Locale.ROOT).orEmpty()
+        diagnostics.log("audio.sabr.refusal", mapOf(
+            "httpStatus" to response.code.toLong(), "request" to session.requestCount.toLong(),
+            "sampleBytes" to (sample?.size?.toLong() ?: -1L)),
+            mapOf("videoId" to videoId,
+                "mentionsProof" to ("po token" in text || "potoken" in text || "proof of origin" in text).toString(),
+                "mentionsIntegrity" to ("integrity" in text || "attestation" in text).toString(),
+                "mentionsForbidden" to ("forbidden" in text || "access denied" in text).toString(),
+                "mentionsExpired" to ("expired" in text || "expiration" in text).toString(),
+                "mentionsBot" to ("bot" in text || "captcha" in text).toString()))
+    }
+
     override fun playbackSpec(id: String, stream: AudioStream, spec: DataSpec): DataSpec {
         val format = descriptor(id, stream)
         val key = MessageDigest.getInstance("SHA-256")
             .digest((format.endpoint + "|" + format.videoId + "|" + format.formatId + "|" +
                 format.lastModified + "|" + format.xtags + "|" + format.audioTrackId + "|" +
-                format.drc + "|" + format.clientVersion + "|" + format.encodedConfig).toByteArray())
+                format.drc + "|" + format.clientVersion + "|" + format.encodedConfig + "|" +
+                format.webContext).toByteArray())
             .joinToString("") { "%02x".format(it.toInt() and 255) }
         register(key, format, stream.sizeBytes)
         val uri = Uri.Builder().scheme("musichub-sabr").authority(key).build()
@@ -160,7 +205,7 @@ class SabrAudioTransport(context: Context, private val diagnostics: Diagnostics)
                     if (session.backoffMs > 0) Thread.sleep(session.backoffMs)
                     val call = http.newCall(request(format, session))
                     activeCall = call
-                    val batch = try { call.execute().use { consumeResponse(it, session) } }
+                    val batch = try { call.execute().use { consumeResponse(it, session, format.videoId) } }
                         finally { activeCall = null }
                     storage.seek(storage.length())
                     batch.chunks.forEach { storage.write(it) }
@@ -261,7 +306,7 @@ class SabrAudioTransport(context: Context, private val diagnostics: Diagnostics)
                 if (session.backoffMs > 0) delay(session.backoffMs)
                 val batch = http.newCall(request(format, session)).consume { response ->
                     progress.headers(response.code)
-                    consumeResponse(response, session)
+                    consumeResponse(response, session, format.videoId)
                 }
                 coroutine.ensureActive()
                 if (batch.chunks.isNotEmpty()) progress.started()

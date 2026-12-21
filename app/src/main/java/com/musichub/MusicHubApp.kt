@@ -17,6 +17,7 @@ import com.musichub.network.DirectHttpAudioTransport
 import com.musichub.network.SabrAudioTransport
 import com.musichub.player.PlaybackCache
 import com.musichub.extractor.YouTube
+import com.musichub.potoken.NodePoTokenGenerator
 import com.musichub.recommendations.YouTubeSessionStore
 import kotlinx.coroutines.flow.MutableSharedFlow
 import com.musichub.diagnostics.Diagnostics
@@ -53,6 +54,7 @@ class MusicHubApp : Application() {
         diagnostics.log("app.start", mapOf("sdk" to Build.VERSION.SDK_INT.toLong()),
             mapOf("version" to version, "device" to Build.MODEL, "manufacturer" to Build.MANUFACTURER))
         YouTube.captureExtendedDiagnostics = { diagnostics.extendedLogs.value }
+        YouTube.installPoTokenGenerator(NodePoTokenGenerator(this))
         YouTube.onHttpResult = { method, status, elapsed, error ->
             diagnostics.log("http.response", mapOf("status" to (status ?: -1).toLong(),
                 "headersMs" to elapsed), mapOf("method" to method), error)

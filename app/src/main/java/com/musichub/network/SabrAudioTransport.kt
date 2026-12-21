@@ -13,6 +13,7 @@ import com.musichub.core.AudioDeliveryKind
 import com.musichub.core.AudioStream
 import com.musichub.core.AudioTransferProgress
 import com.musichub.core.SabrBatch
+import com.musichub.core.PoTokenFailure
 import com.musichub.core.SabrProtocolException
 import com.musichub.core.SabrSession
 import com.musichub.core.UnsupportedAudioDeliveryException
@@ -102,12 +103,14 @@ class SabrAudioTransport(context: Context, private val diagnostics: Diagnostics)
             .post(payload.toRequestBody("application/x-protobuf".toMediaType())).build()
     }
 
-    private fun consumeResponse(response: Response, session: SabrSession, videoId: String): SabrBatch = try {
-        parseResponse(response, session, videoId)
+    private fun consumeResponse(response: Response, session: SabrSession, format: AudioDelivery.Sabr): SabrBatch = try {
+        parseResponse(response, session, format.videoId)
     } catch (error: SabrProtocolException) {
         if (diagnostics.extendedLogs.value) diagnostics.log("audio.sabr.failed",
             mapOf("request" to session.requestCount.toLong(), "httpStatus" to (error.httpStatus ?: response.code).toLong()),
-            mapOf("videoId" to videoId, "category" to error.category, "denied" to error.denied.toString()))
+            mapOf("videoId" to format.videoId, "category" to error.category, "denied" to error.denied.toString()))
+        if (error.category == "stream_protection" && endpoint(format).queryParameter("pot") != null)
+            throw PoTokenFailure.TokenRejected()
         throw error
     }
 
@@ -217,7 +220,7 @@ class SabrAudioTransport(context: Context, private val diagnostics: Diagnostics)
                     if (session.backoffMs > 0) Thread.sleep(session.backoffMs)
                     val call = http.newCall(request(format, session))
                     activeCall = call
-                    val batch = try { call.execute().use { consumeResponse(it, session, format.videoId) } }
+                    val batch = try { call.execute().use { consumeResponse(it, session, format) } }
                         finally { activeCall = null }
                     storage.seek(storage.length())
                     batch.chunks.forEach { storage.write(it) }
@@ -318,7 +321,7 @@ class SabrAudioTransport(context: Context, private val diagnostics: Diagnostics)
                 if (session.backoffMs > 0) delay(session.backoffMs)
                 val batch = http.newCall(request(format, session)).consume { response ->
                     progress.headers(response.code)
-                    consumeResponse(response, session, format.videoId)
+                    consumeResponse(response, session, format)
                 }
                 coroutine.ensureActive()
                 if (batch.chunks.isNotEmpty()) progress.started()

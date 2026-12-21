@@ -10,6 +10,7 @@ import com.musichub.core.HomeFailure
 import com.musichub.core.Track
 import com.musichub.core.youtubeSessionHeader
 import com.musichub.diagnostics.Diagnostics
+import com.musichub.extractor.YouTube
 import com.musichub.musicHub
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -53,7 +54,8 @@ class HomeRecommendationsController internal constructor(context: Context, priva
     })
     private val oldAccount = app.getSharedPreferences("youtube-account", Context.MODE_PRIVATE)
     private val _state = MutableStateFlow(HomeRecommendationsUi(linked = store.exists,
-        profile = if (store.exists) cachedProfile() else null))
+        profile = if (store.exists) cachedProfile() else null,
+        accountFailure = if (store.expired) HomeFailure.SESSION_REJECTED else null))
     val state = _state.asStateFlow()
     private val _searchAccount = MutableStateFlow(SearchAccount(store.exists, 0))
     internal val searchAccount = _searchAccount.asStateFlow()
@@ -77,7 +79,6 @@ class HomeRecommendationsController internal constructor(context: Context, priva
                 lastAttempt = null
                 lastProfileAttempt = null
                 clearPagination()
-                runCatching { withContext(Dispatchers.IO) { store.clear() } }
                 changeSearchAccount(false)
                 _state.value = HomeRecommendationsUi(accountFailure = HomeFailure.SESSION_REJECTED)
             }
@@ -183,6 +184,7 @@ class HomeRecommendationsController internal constructor(context: Context, priva
     }
 
     private fun changeSearchAccount(linked: Boolean) {
+        YouTube.invalidateAll()
         val next = SearchAccount(linked, _searchAccount.value.revision + 1)
         client.rememberSearchBootstrap(next.revision, null)
         _searchAccount.value = next

@@ -105,13 +105,14 @@ class Diagnostics(private val context: Context) {
     }
 
     private fun redactResponse(value: String): String {
-        val keyValue = Regex("""(?i)("(?:access_token|refresh_token|id_token|identityToken|authorization|cookie|set-cookie|sapisid|login_info|__secure-[0-9]papisid|xsrf_token|csrf_token|sessionToken|DATASYNC_ID|DELEGATED_SESSION_ID|visitorData|VISITOR_DATA|USER_ACCOUNT_NAME|continuation|token|clickTrackingParams|query|searchQuery|search_query)"\s*:\s*")([^"]*)(")""")
+        val keyValue = Regex("""(?i)("(?:access_token|refresh_token|id_token|identityToken|authorization|cookie|set-cookie|sapisid|login_info|__secure-[0-9]papisid|xsrf_token|csrf_token|sessionToken|DATASYNC_ID|DELEGATED_SESSION_ID|visitorData|VISITOR_DATA|USER_ACCOUNT_NAME|continuation|token|poToken|pot|clickTrackingParams|query|searchQuery|search_query)"\s*:\s*")([^"]*)(")""")
         val cookieValue = Regex("""(?i)(SAPISID|LOGIN_INFO|__Secure-[0-9]PAPISID)=([^;\s"']+)""")
         return keyValue.replace(value) { match ->
             match.groupValues[1] + "[REDACTED]" + match.groupValues[3]
         }.let { text ->
             cookieValue.replace(text) { match -> match.groupValues[1] + "=[REDACTED]" }
-        }.replace(Regex("""(?<![A-Z0-9._%+-])[A-Z0-9._%+-]{1,254}+@[A-Z0-9.-]{1,253}\.[A-Z]{2,63}""", RegexOption.IGNORE_CASE), "[EMAIL_REDACTED]")
+        }.replace(Regex("""(?i)([?&]pot=)[^&\s"'<>]+"""), "$1[REDACTED]")
+            .replace(Regex("""(?<![A-Z0-9._%+-])[A-Z0-9._%+-]{1,254}+@[A-Z0-9.-]{1,253}\.[A-Z]{2,63}""", RegexOption.IGNORE_CASE), "[EMAIL_REDACTED]")
     }
 
     suspend fun export(uri: Uri) = withContext(Dispatchers.IO) {

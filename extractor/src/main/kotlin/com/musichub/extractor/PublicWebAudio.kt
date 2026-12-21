@@ -6,6 +6,12 @@ import com.grack.nanojson.JsonWriter
 import com.musichub.core.AudioAccessException
 import com.musichub.core.AudioStream
 import com.musichub.core.AudioDelivery
+import com.musichub.core.PoToken
+import com.musichub.core.PoTokenBinding
+import com.musichub.core.PoTokenBindingKind
+import com.musichub.core.PoTokenFailure
+import com.musichub.core.PoTokenProvider
+import com.musichub.core.PoTokenRequest
 import com.musichub.core.SabrProtocolException
 import com.musichub.core.SabrWebContext
 import com.musichub.core.WebAudioException
@@ -33,7 +39,10 @@ import java.util.concurrent.TimeUnit
 /** Uses the signed-in WEB client instead of NewPipe's anonymous VISION_OS client. */
 internal class AuthenticatedWebAudio(sharedClient: OkHttpClient,
                                      private val observe: (String, Map<String, Long>, Map<String, String>, Throwable?) -> Unit = { _, _, _, _ -> },
-                              private val captureExtended: () -> Boolean = { false }) {
+                              private val captureExtended: () -> Boolean = { false },
+                              private val tokenFor: (String, PoTokenRequest) -> PoToken = { _, _ ->
+                                  throw PoTokenFailure.RuntimeUnavailable()
+                              }) {
     private val client = sharedClient.newBuilder()
         .followRedirects(false)
         .followSslRedirects(false)
@@ -50,6 +59,11 @@ internal class AuthenticatedWebAudio(sharedClient: OkHttpClient,
             .build()
         val html = execute(htmlRequest, "bootstrap")
         val bootstrap = authenticatedBootstrap(html)
+        val authorization = sapisidAuthorization(cookie) ?: throw PoTokenFailure.SessionExpired()
+        val binding = bootstrap.dataSyncId?.let { PoTokenBinding(PoTokenBindingKind.DATA_SYNC_ID, it) }
+            ?: PoTokenBinding(PoTokenBindingKind.VISITOR_DATA, bootstrap.visitorData)
+        val token = tokenFor(cookie, PoTokenRequest(id, binding, bootstrap.visitorData,
+            bootstrap.dataSyncId, bootstrap.clientVersion, bootstrap.authUser))
         val signatureTimestamp = bootstrap.signatureTimestamp
             ?: runCatching { YoutubeJavaScriptPlayerManager.getSignatureTimestamp(id)?.toLong() }.getOrNull()
         if (captureExtended()) observe("audio.auth.bootstrap", emptyMap(), mapOf("client" to "WEB",
@@ -61,6 +75,7 @@ internal class AuthenticatedWebAudio(sharedClient: OkHttpClient,
             put("videoId", id)
             put("contentCheckOk", true)
             put("racyCheckOk", true)
+            put("serviceIntegrityDimensions", JsonObject().apply { put("poToken", token.poToken) })
             signatureTimestamp?.let { timestamp ->
                 put("playbackContext", JsonObject().apply {
                     put("contentPlaybackContext", JsonObject().apply {
@@ -80,8 +95,7 @@ internal class AuthenticatedWebAudio(sharedClient: OkHttpClient,
             .header("Referer", "$YOUTUBE_ORIGIN/watch?v=$id")
             .header("X-Origin", YOUTUBE_ORIGIN)
             .header("Cookie", cookie)
-            .header("Authorization", sapisidAuthorization(cookie)
-                ?: throw audioFailure("LOGIN_REQUIRED", false))
+            .header("Authorization", authorization)
             .header("X-YouTube-Client-Name", bootstrap.clientName)
             .header("X-YouTube-Client-Version", bootstrap.clientVersion)
             .header("X-Goog-AuthUser", bootstrap.authUser)
@@ -93,13 +107,14 @@ internal class AuthenticatedWebAudio(sharedClient: OkHttpClient,
             .post(JsonWriter.string(body).toRequestBody("application/json".toMediaType()))
             .build()
         val response = execute(request, "player")
-        return parseAuthenticatedWebAudio(id, response, observe, captureExtended,
+        val stream = parseAuthenticatedWebAudio(id, response, observe, captureExtended,
             clientVersion = bootstrap.clientVersion.takeIf { bootstrap.clientName == "1" },
             webContext = sabrWebContext(bootstrap.context.getObject("client")),
             resolveSabrUrl = { url -> YoutubeJavaScriptPlayerManager.getUrlWithThrottlingParameterDeobfuscated(id, url) }
         ) { format ->
             resolveWebPlayerUrl(id, format, observe, captureExtended)
         }
+        return stream.withPoToken(token)
     }
 
     private fun execute(request: Request, stage: String): String = client.newCall(request).execute().use { response ->
@@ -111,10 +126,9 @@ internal class AuthenticatedWebAudio(sharedClient: OkHttpClient,
             }), null)
         val body = response.body ?: throw WebAudioException(WebFallbackStage.NO_RESPONSE)
         val text = body.byteStream().readBounded(MAX_WEB_RESPONSE_BYTES)
-        if (response.code in 300..399 || response.code == 401 ||
-            (stage == "bootstrap" && response.code == 403))
+        if (response.code in 300..399 || response.code == 401)
             throw audioFailure("LOGIN_REQUIRED", false)
-        if (response.code == 403) throw audioFailure("ERROR", true)
+        if (response.code == 403 && stage == "player") throw PoTokenFailure.TokenRejected()
         if (!response.isSuccessful) throw WebAudioException(WebFallbackStage.NO_RESPONSE)
         text
     }
@@ -126,6 +140,7 @@ private class AuthenticatedBootstrap(
     val clientVersion: String,
     val authUser: String,
     val visitorData: String,
+    val dataSyncId: String?,
     val pageId: String?,
     val apiKey: String,
     val signatureTimestamp: Long?
@@ -152,8 +167,24 @@ private fun authenticatedBootstrap(html: String): AuthenticatedBootstrap {
     val apiKey = config.header("INNERTUBE_API_KEY")
         ?: throw WebAudioException(WebFallbackStage.NO_RESPONSE)
     return AuthenticatedBootstrap(context, clientName, clientVersion, authUser,
-        visitorData, config.header("DELEGATED_SESSION_ID"), apiKey,
+        visitorData, config.header("DATASYNC_ID"), config.header("DELEGATED_SESSION_ID"), apiKey,
         (config["STS"] as? Number)?.toLong()?.takeIf { it > 0 })
+}
+
+/** Attach a supplied token only to the validated media origin of an authenticated response. */
+internal fun AudioStream.withPoToken(token: PoToken): AudioStream {
+    fun attach(value: String): String {
+        val url = value.toHttpUrlOrNull()?.takeIf(::isSabrEndpoint)
+            ?: throw WebAudioException(WebFallbackStage.NO_DIRECT_AUDIO)
+        return url.newBuilder().setQueryParameter("pot", token.poToken).build().toString()
+    }
+    val updated = when (val transport = delivery) {
+        is AudioDelivery.DirectHttp -> transport.copy(url = attach(transport.url))
+        is AudioDelivery.Sabr -> transport.copy(endpoint = attach(transport.endpoint))
+    }
+    return copy(delivery = updated, expiresAtEpochSeconds = minOf(
+        expiresAtEpochSeconds ?: Long.MAX_VALUE,
+        token.expiresAtEpochSeconds - PoTokenProvider.EXPIRY_MARGIN_SECONDS))
 }
 
 private fun JsonObject.string(key: String): String? = (this[key] as? String)?.takeIf { it.isNotBlank() }
@@ -214,8 +245,13 @@ private fun parseWebPlayerAudio(id: String, response: JsonObject, publicOnly: Bo
     if (captureExtended()) observe("audio.web.playability", emptyMap(), mapOf("status" to (status?.takeIf {
         it in setOf("OK", "UNPLAYABLE", "ERROR", "LOGIN_REQUIRED", "LIVE_STREAM_OFFLINE")
     } ?: "UNKNOWN")), null)
-    if (!publicOnly && status != "OK")
-        throw audioFailure(status ?: "UNKNOWN", false, playability.getString("reason"))
+    if (!publicOnly && status != "OK") {
+        val reason = playability.getString("reason")
+        if (reason.orEmpty().contains("PO token", ignoreCase = true) ||
+            reason.orEmpty().contains("proof of origin", ignoreCase = true))
+            throw PoTokenFailure.TokenRejected()
+        throw audioFailure(status ?: "UNKNOWN", false, reason)
+    }
     val valid = if (publicOnly) isPublicWebResponse(id, details.getString("videoId"), status,
         details.getBoolean("isPrivate"), details.getBoolean("isLiveContent") ||
             details.getBoolean("isLive") || details.getBoolean("isUpcoming"))

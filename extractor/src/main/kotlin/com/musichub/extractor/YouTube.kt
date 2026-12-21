@@ -3,6 +3,10 @@ package com.musichub.extractor
 import com.musichub.core.AudioAccessException
 import com.musichub.core.AudioStream
 import com.musichub.core.AudioDelivery
+import com.musichub.core.PoTokenFailure
+import com.musichub.core.PoTokenGenerator
+import com.musichub.core.PoTokenProvider
+import com.musichub.core.PoTokenResult
 import com.musichub.core.SabrProtocolException
 import com.musichub.core.WebAudioException
 import com.musichub.core.WebFallbackStage
@@ -62,6 +66,9 @@ object YouTube {
     }
 
     private val sources = ConcurrentHashMap<String, Cached>()
+    private val sourceLocks = Array(2) { Array(64) { Any() } }
+    private val cacheLock = Any()
+    private var cacheRevision = 0L
 
     val httpClient: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -71,30 +78,44 @@ object YouTube {
             val request = chain.request()
             try {
                 chain.proceed(request).also { response ->
-                    diagnostic("audio.http.response", mapOf("status" to response.code.toLong(),
+                    if (captureExtendedDiagnostics()) diagnostic("audio.http.response", mapOf("status" to response.code.toLong(),
                         "elapsedMs" to TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)),
                         mapOf("host" to request.url.host, "method" to request.method,
                             "cookieHeaderSent" to if (request.header("Cookie") != null) "1" else "0",
                             "authHeaderSent" to if (request.header("Authorization")?.startsWith("SAPISID") == true) "1" else "0"))
-                    onHttpResult?.invoke(request.method, response.code,
+                    if (captureExtendedDiagnostics()) onHttpResult?.invoke(request.method, response.code,
                         TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start), null)
                 }
             } catch (error: IOException) {
-                diagnostic("audio.http.failed", mapOf("elapsedMs" to TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)),
+                if (captureExtendedDiagnostics()) diagnostic("audio.http.failed", mapOf("elapsedMs" to TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)),
                     mapOf("host" to request.url.host, "method" to request.method), error)
-                onHttpResult?.invoke(request.method, null,
+                if (captureExtendedDiagnostics()) onHttpResult?.invoke(request.method, null,
                     TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start), error)
                 throw error
             }
         }
         .build()
 
-    private val authenticatedWebAudio by lazy { AuthenticatedWebAudio(httpClient, ::diagnostic) { captureExtendedDiagnostics() } }
+    @Volatile private var tokenProvider = PoTokenProvider(
+        PoTokenGenerator { PoTokenResult.Failure(PoTokenFailure.RuntimeUnavailable()) })
+
+    fun installPoTokenGenerator(generator: PoTokenGenerator) {
+        tokenProvider = PoTokenProvider(generator, captureExtended = { captureExtendedDiagnostics() },
+            observe = { event, numbers, labels -> diagnostic(event, numbers, labels) })
+        invalidateAll()
+    }
+
+    private val authenticatedWebAudio by lazy {
+        AuthenticatedWebAudio(httpClient, ::diagnostic, { captureExtendedDiagnostics() }) {
+            cookie, request -> tokenProvider.get(sourceKey(request.videoId, cookie), request)
+        }
+    }
     private val sourceRouter by lazy {
         AudioSourceRouter(
             publicSource = NewPipeAudioSource(::resolveNewPipe),
             authenticatedSource = InnerTubeWebAudioSource(authenticatedWebAudio::resolve),
-            observe = ::diagnostic
+            observe = ::diagnostic,
+            captureExtended = { captureExtendedDiagnostics() }
         )
     }
 
@@ -171,26 +192,36 @@ object YouTube {
                 sources.remove(it.key, it.value)
             }
         }
-        return requireNotNull(sources.compute(key) { _, previous ->
+        // Do not hold a ConcurrentHashMap bin lock across network/Node calls: the
+        // main thread may invalidate the cache while the Node bridge needs Main.
+        val locks = sourceLocks[if (effectiveCookie == null) 0 else 1]
+        return synchronized(locks[(key.hashCode() and Int.MAX_VALUE) % locks.size]) {
+            val (previous, revision) = synchronized(cacheLock) { sources[key] to cacheRevision }
             if (previous != null && previous.valid()) {
-                diagnostic("audio.cache.hit", mapOf("ageMs" to TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - previous.at)))
-                previous
+                if (captureExtendedDiagnostics()) diagnostic("audio.cache.hit", mapOf("ageMs" to TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - previous.at)))
+                previous.source
             } else {
                 diagnostic("audio.cache.miss")
                 val start = System.nanoTime()
                 diagnostic("audio.extract.start")
                 try {
                     val source = sourceRouter.resolve(id, context)
-                    val url = (source.delivery as? AudioDelivery.DirectHttp)?.url?.toHttpUrlOrNull()
-                    diagnostic("audio.stream.selected",
-                        mapOf("expiresAtEpochSeconds" to (source.expiresAtEpochSeconds ?: -1L)),
-                        source.metadata + mapOf("transport" to source.delivery.kind.name))
-                    diagnostic("audio.source.selected", mapOf("bitrateKbps" to source.bitrateKbps.toLong(),
-                        "sizeBytes" to (source.sizeBytes ?: -1L),
-                        "elapsedMs" to TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start),
-                        "itag" to (url?.queryParameter("itag")?.toLongOrNull() ?: -1L)),
-                        mapOf("mime" to (url?.queryParameter("mime")?.takeIf { it in setOf("audio/mp4", "audio/webm", "audio/ogg", "audio/mpeg", "audio/aac") } ?: "unknown")))
-                    Cached(source, System.nanoTime())
+                    if (captureExtendedDiagnostics()) {
+                        val url = (source.delivery as? AudioDelivery.DirectHttp)?.url?.toHttpUrlOrNull()
+                        diagnostic("audio.stream.selected",
+                            mapOf("expiresAtEpochSeconds" to (source.expiresAtEpochSeconds ?: -1L)),
+                            source.metadata + mapOf("transport" to source.delivery.kind.name))
+                        diagnostic("audio.source.selected", mapOf("bitrateKbps" to source.bitrateKbps.toLong(),
+                            "sizeBytes" to (source.sizeBytes ?: -1L),
+                            "elapsedMs" to TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start),
+                            "itag" to (url?.queryParameter("itag")?.toLongOrNull() ?: -1L)),
+                            mapOf("mime" to (url?.queryParameter("mime")?.takeIf { it in setOf("audio/mp4", "audio/webm", "audio/ogg", "audio/mpeg", "audio/aac") } ?: "unknown")))
+                    }
+                    synchronized(cacheLock) {
+                        if (revision == cacheRevision) sources[key] = Cached(source, System.nanoTime())
+                        Unit
+                    }
+                    source
                 } catch (error: Exception) {
                     if (captureExtendedDiagnostics()) diagnostic("audio.extract.failed", mapOf("elapsedMs" to TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)),
                         (error.audioAccessFailure() ?: classifyAudioAccessFailure(error.javaClass.simpleName, error.message)).labels() +
@@ -199,7 +230,7 @@ object YouTube {
                     throw error
                 }
             }
-        }).source
+        }
     }
 
     fun cachedAudio(id: String, sessionCookie: String? = null,
@@ -207,10 +238,24 @@ object YouTube {
         sources[sourceKey(id, sessionCookie.takeIf { personalizedRequestsEnabled })]?.takeIf { it.valid() }?.source
 
     fun invalidate(id: String) {
-        sources.keys.removeIf { it == id || it.startsWith("$id|") }
+        synchronized(cacheLock) {
+            cacheRevision++
+            sources.keys.removeIf { it == id || it.startsWith("$id|") }
+        }
     }
 
-    fun invalidateAll() { sources.clear() }
+    fun invalidateToken(id: String) {
+        tokenProvider.invalidate(id)
+        invalidate(id)
+    }
+
+    fun invalidateAll() {
+        synchronized(cacheLock) {
+            cacheRevision++
+            sources.clear()
+        }
+        tokenProvider.invalidateAll()
+    }
 
     internal fun resolveNewPipe(id: String): AudioStream = try {
         val extractor = ServiceList.YouTube.getStreamExtractor("https://www.youtube.com/watch?v=" + id)

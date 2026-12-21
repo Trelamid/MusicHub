@@ -65,6 +65,9 @@ fun SavePanel(track: Track, saved: SavedTrack?, ready: Boolean, model: MusicView
                 if (failed) Text(
                     when {
                         report.accessReason == "SESSION_EXPIRED" -> "Сессия YouTube истекла. Переподключите аккаунт."
+                        report.accessReason == "RUNTIME_UNAVAILABLE" -> "Генератор токенов недоступен. Проверьте сборку и наличие JS-бандла."
+                        report.accessReason == "GENERATION_FAILED" -> "Не удалось получить токен YouTube после повторной попытки."
+                        report.accessReason == "TOKEN_REJECTED" -> "YouTube отклонил запрос с токеном."
                         report.accessReason == "BOT" -> "YouTube отклонил запрос после одной повторной попытки."
                         report.accessReason == "SABR_ACCESS_DENIED" -> "YouTube отклонил доставку SABR. Проверьте доступ в YouTube."
                         report.accessReason == "SABR_PROTOCOL" -> "Не удалось обработать поток SABR."

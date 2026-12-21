@@ -106,24 +106,29 @@ class PlaybackService : MediaSessionService() {
             if (spec.uri.scheme != "musichub" || id == null || !isTrackId(id))
                 throw IOException("Invalid media ID")
             val labels = trace(id)
-            val started = android.os.SystemClock.elapsedRealtime()
-            musicHub.diagnostics.log("playback.request", mapOf("position" to spec.position), labels)
+            val started = if (musicHub.diagnostics.extendedLogs.value) android.os.SystemClock.elapsedRealtime() else null
+            if (musicHub.diagnostics.extendedLogs.value)
+                musicHub.diagnostics.log("playback.request", mapOf("position" to spec.position), labels)
             val local = library.localFile(id)
             if (local != null) {
-                musicHub.diagnostics.log("audio.local", labels = labels)
+                if (musicHub.diagnostics.extendedLogs.value) musicHub.diagnostics.log("audio.local", labels = labels)
                 spec.withUri(Uri.fromFile(local))
             } else try {
+                if (!disablePersonalizedRequests && voiceSession.expired) {
+                    authenticatedAudioIds.add(id)
+                    throw com.musichub.core.PoTokenFailure.SessionExpired()
+                }
                 val sessionCookie = if (voiceSession.exists) voiceSession.read() else null
                 val personalized = !disablePersonalizedRequests && sessionCookie != null
                 if (personalized) authenticatedAudioIds.add(id) else authenticatedAudioIds.remove(id)
                 val source = YouTube.audio(id, labels.getValue("attemptId"), sessionCookie,
                     personalizedRequestsEnabled = !disablePersonalizedRequests)
-                musicHub.diagnostics.log("playback.resolve.completed", mapOf(
+                if (started != null && musicHub.diagnostics.extendedLogs.value) musicHub.diagnostics.log("playback.resolve.completed", mapOf(
                     "elapsedMs" to android.os.SystemClock.elapsedRealtime() - started,
                     "bitrateKbps" to source.bitrateKbps.toLong(), "sizeBytes" to (source.sizeBytes ?: -1L)), labels)
                 delivery.playbackSpec(id, source, spec)
             } catch (error: Exception) {
-                musicHub.diagnostics.log("playback.resolve.failed",
+                if (musicHub.diagnostics.extendedLogs.value) musicHub.diagnostics.log("playback.resolve.failed",
                     labels = error.audioAccessFailure()?.labels().orEmpty() +
                         labels, error = error)
                 if (error is IOException) throw error
@@ -138,7 +143,7 @@ class PlaybackService : MediaSessionService() {
                     else super.getRetryDelayMsFor(loadErrorInfo)
                 val uri = loadErrorInfo.loadEventInfo.dataSpec.uri
                 val id = if (uri.scheme == "musichub") uri.lastPathSegment else null
-                musicHub.diagnostics.log("playback.retry", mapOf("errorCount" to loadErrorInfo.errorCount.toLong(),
+                if (musicHub.diagnostics.extendedLogs.value) musicHub.diagnostics.log("playback.retry", mapOf("errorCount" to loadErrorInfo.errorCount.toLong(),
                     "delayMs" to if (delay == C.TIME_UNSET) -1L else delay),
                     trace(id) + mapOf("decision" to if (delay == C.TIME_UNSET) "stop" else "retry"), loadErrorInfo.exception)
                 return delay
@@ -166,17 +171,19 @@ class PlaybackService : MediaSessionService() {
 
             override fun onLoadStarted(eventTime: AnalyticsListener.EventTime, loadEventInfo: LoadEventInfo,
                                        mediaLoadData: MediaLoadData) {
-                musicHub.diagnostics.log("audio.load.started", mapOf("loadId" to loadEventInfo.loadTaskId), trace(id(eventTime)))
+                if (musicHub.diagnostics.extendedLogs.value)
+                    musicHub.diagnostics.log("audio.load.started", mapOf("loadId" to loadEventInfo.loadTaskId), trace(id(eventTime)))
             }
 
             override fun onLoadCompleted(eventTime: AnalyticsListener.EventTime, loadEventInfo: LoadEventInfo,
                                          mediaLoadData: MediaLoadData) {
-                musicHub.diagnostics.log("audio.load.completed", mapOf("loadId" to loadEventInfo.loadTaskId, "bytes" to loadEventInfo.bytesLoaded,
+                if (musicHub.diagnostics.extendedLogs.value) musicHub.diagnostics.log("audio.load.completed", mapOf("loadId" to loadEventInfo.loadTaskId, "bytes" to loadEventInfo.bytesLoaded,
                     "elapsedMs" to loadEventInfo.loadDurationMs), trace(id(eventTime)))
             }
 
             override fun onLoadError(eventTime: AnalyticsListener.EventTime, loadEventInfo: LoadEventInfo,
                                      mediaLoadData: MediaLoadData, error: IOException, wasCanceled: Boolean) {
+                if (!musicHub.diagnostics.extendedLogs.value) return
                 val status = error.audioHttpStatus() ?: -1
                 musicHub.diagnostics.log("audio.load.failed", mapOf("httpStatus" to status.toLong(),
                     "bytes" to loadEventInfo.bytesLoaded, "elapsedMs" to loadEventInfo.loadDurationMs,
@@ -195,21 +202,22 @@ class PlaybackService : MediaSessionService() {
                     }
                     selectedId = id
                     if (attempts.size > 128) attempts.keys.filter { it != id }.take(64).forEach { attempts.remove(it) }
-                    val title = if (musicHub.diagnostics.extendedLogs.value)
-                        mapOf("title" to mediaItem.mediaMetadata.title.toString()) else emptyMap()
-                    musicHub.diagnostics.log("playback.selected", mapOf("reason" to reason.toLong()), trace(id) + title)
+                    if (musicHub.diagnostics.extendedLogs.value)
+                        musicHub.diagnostics.log("playback.selected", mapOf("reason" to reason.toLong()),
+                            trace(id) + mapOf("title" to mediaItem.mediaMetadata.title.toString()))
                 }
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
-                if (isPlaying) musicHub.diagnostics.log("playback.started", labels = trace(player.currentMediaItem?.mediaId))
+                if (isPlaying && musicHub.diagnostics.extendedLogs.value)
+                    musicHub.diagnostics.log("playback.started", labels = trace(player.currentMediaItem?.mediaId))
             }
             override fun onEvents(player: Player, events: Player.Events) {
                 if (!restored && events.contains(Player.EVENT_TIMELINE_CHANGED)) queueChangedBeforeRestore = true
                 musicHub.audioPriority.buffering(player.playWhenReady && player.playbackState == Player.STATE_BUFFERING)
                 if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_IS_PLAYING_CHANGED)) {
                     requestAutoSave()
-                    musicHub.diagnostics.log("playback.changed", mapOf(
+                    if (musicHub.diagnostics.extendedLogs.value) musicHub.diagnostics.log("playback.changed", mapOf(
                         "playing" to if (player.isPlaying) 1L else 0L,
                         "state" to player.playbackState.toLong(),
                         "queueSize" to player.mediaItemCount.toLong()), trace(player.currentMediaItem?.mediaId))
@@ -228,25 +236,29 @@ class PlaybackService : MediaSessionService() {
                 val resolutionFailure = error.audioResolutionFailure()
                 if (trackId != null && trackId in authenticatedAudioIds &&
                     (resolutionFailure == AudioResolutionFailure.SESSION_EXPIRED ||
-                        failure?.status == com.musichub.core.AccessStatus.LOGIN_REQUIRED ||
+                        (failure?.status == com.musichub.core.AccessStatus.LOGIN_REQUIRED &&
+                            failure.reason != com.musichub.core.AccessReason.BOT) ||
                         failure?.reason == com.musichub.core.AccessReason.LOGIN)) {
-                    YouTube.invalidate(trackId)
+                    YouTube.invalidateToken(trackId)
                     attempts.remove(trackId)
                     player.pause()
-                    musicHub.diagnostics.log("youtube.audio.session.expired", labels = trace(trackId), error = error)
+                    if (musicHub.diagnostics.extendedLogs.value) musicHub.diagnostics.log("youtube.audio.session.expired", labels = trace(trackId), error = error)
+                    musicHub.diagnostics.log("playback.failed", mapOf("code" to error.errorCode.toLong()),
+                        mapOf("reason" to "SESSION_EXPIRED"))
                     musicHub.playbackNotice.tryEmit("Сессия YouTube истекла. Переподключите аккаунт в настройках.")
                     scope.launch(Dispatchers.IO) {
-                        runCatching { voiceSession.clear() }
+                        runCatching { voiceSession.markExpired() }
                         musicHub.youtubeSessionExpired.emit(Unit)
                     }
                     return
                 }
                 if (trackId != null && status != null && status in STALE_AUDIO_STATUSES &&
+                    failure?.reason != com.musichub.core.AccessReason.TOKEN_REJECTED &&
                     failure?.reason != com.musichub.core.AccessReason.SABR_ACCESS_DENIED &&
                     failure?.reason != com.musichub.core.AccessReason.SABR_PROTOCOL &&
                     refreshedSources.add(trackId)) {
                     YouTube.invalidate(trackId)
-                    musicHub.diagnostics.log("playback.source.refresh", mapOf(
+                    if (musicHub.diagnostics.extendedLogs.value) musicHub.diagnostics.log("playback.source.refresh", mapOf(
                         "httpStatus" to status.toLong(), "positionMs" to player.currentPosition.coerceAtLeast(0)),
                         trace(trackId), error)
                     val resume = player.playWhenReady
@@ -255,6 +267,12 @@ class PlaybackService : MediaSessionService() {
                     return
                 }
                 when {
+                    failure?.reason == com.musichub.core.AccessReason.RUNTIME_UNAVAILABLE ->
+                        musicHub.playbackNotice.tryEmit("Генератор токенов недоступен. Проверьте сборку и наличие JS-бандла.")
+                    failure?.reason == com.musichub.core.AccessReason.GENERATION_FAILED ->
+                        musicHub.playbackNotice.tryEmit("Не удалось получить токен YouTube после повторной попытки.")
+                    failure?.reason == com.musichub.core.AccessReason.TOKEN_REJECTED ->
+                        musicHub.playbackNotice.tryEmit("YouTube отклонил запрос с токеном.")
                     resolutionFailure == AudioResolutionFailure.BOT || failure?.reason == com.musichub.core.AccessReason.BOT ->
                         musicHub.playbackNotice.tryEmit("YouTube отклонил запрос после повтора. Попробуйте позже.")
                     failure?.reason == com.musichub.core.AccessReason.SABR_ACCESS_DENIED ->
@@ -270,10 +288,16 @@ class PlaybackService : MediaSessionService() {
                     resolutionFailure == AudioResolutionFailure.OTHER ->
                         musicHub.playbackNotice.tryEmit("YouTube отклонил запрос. Этот трек сейчас недоступен.")
                 }
-                musicHub.diagnostics.log("playback.failed", mapOf("code" to error.errorCode.toLong(),
+                if (musicHub.diagnostics.extendedLogs.value) musicHub.diagnostics.log("playback.failed", mapOf("code" to error.errorCode.toLong(),
                     "positionMs" to player.currentPosition, "httpStatus" to (status?.toLong() ?: -1L)),
                     trace(trackId) + mapOf("errorCodeName" to error.errorCodeName) + failure?.labels().orEmpty(), error)
-                trackId?.let(YouTube::invalidate)
+                else musicHub.diagnostics.log("playback.failed",
+                    mapOf("code" to error.errorCode.toLong(), "httpStatus" to (status?.toLong() ?: -1L)),
+                    resolutionFailure?.let { mapOf("reason" to it.name) } ?: failure?.labels().orEmpty())
+                trackId?.let {
+                    if (failure?.reason == com.musichub.core.AccessReason.TOKEN_REJECTED) YouTube.invalidateToken(it)
+                    else YouTube.invalidate(it)
+                }
                 trackId?.let { attempts.remove(it) }
                 player.pause()
             }

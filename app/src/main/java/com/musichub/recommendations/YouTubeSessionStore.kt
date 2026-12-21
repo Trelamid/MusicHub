@@ -20,7 +20,13 @@ internal class YouTubeSessionStore(context: Context, name: String = "youtube-hom
     private val alias = "com.musichub.$name"
     internal val path = File(context.noBackupFilesDir, name)
     private val file = AtomicFile(path)
-    val exists: Boolean get() = path.exists() || File(path.path + ".bak").exists()
+    private val status = context.getSharedPreferences("$name-status", Context.MODE_PRIVATE)
+    val expired: Boolean get() = status.getBoolean("expired", false)
+    val exists: Boolean get() = !expired && (path.exists() || File(path.path + ".bak").exists())
+
+    fun markExpired() {
+        if (!status.edit().putBoolean("expired", true).commit()) throw HomeException(HomeFailure.STORAGE)
+    }
 
     private fun keys() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
 
@@ -36,7 +42,7 @@ internal class YouTubeSessionStore(context: Context, name: String = "youtube-hom
         }.generateKey()
     }
 
-    fun read(): String = storage {
+    fun read(): String = if (expired) throw HomeException(HomeFailure.SESSION_REJECTED) else storage {
         val encrypted = file.readFully()
         if (encrypted.size !in 29..(YOUTUBE_SESSION_MAX_BYTES + 28)) throw HomeException(HomeFailure.STORAGE)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -61,12 +67,14 @@ internal class YouTubeSessionStore(context: Context, name: String = "youtube-hom
             file.failWrite(output)
             throw error
         }
+        if (!status.edit().remove("expired").commit()) throw HomeException(HomeFailure.STORAGE)
     }
 
     fun clear() = storage {
         file.delete()
         keys().deleteEntry(alias)
-        if (exists) throw HomeException(HomeFailure.STORAGE)
+        if (path.exists() || File(path.path + ".bak").exists()) throw HomeException(HomeFailure.STORAGE)
+        if (!status.edit().remove("expired").commit()) throw HomeException(HomeFailure.STORAGE)
     }
 
     private inline fun <T> storage(action: () -> T): T = try {

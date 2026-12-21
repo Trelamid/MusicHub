@@ -65,6 +65,10 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
             val part = app.library.temporaryFile(track.id)
             temporary = part
             val settings = app.settings.values.first()
+            if (!settings.disablePersonalizedRequests && app.youtubeSession.expired) {
+                app.youtubeSessionExpired.emit(Unit)
+                throw com.musichub.core.PoTokenFailure.SessionExpired()
+            }
             val sessionCookie = if (app.youtubeSession.exists) app.youtubeSession.read() else null
             var attempt = 0
             while (true) {
@@ -78,8 +82,10 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
                 } catch (error: Exception) {
                     val failure = error.audioAccessFailure()
                     if (sessionCookie != null && !settings.disablePersonalizedRequests &&
-                        (failure?.status == AccessStatus.LOGIN_REQUIRED || failure?.reason == AccessReason.LOGIN)) {
-                        runCatching { app.youtubeSession.clear() }
+                        ((failure?.status == AccessStatus.LOGIN_REQUIRED && failure.reason != AccessReason.BOT) ||
+                            failure?.reason == AccessReason.LOGIN)) {
+                        YouTube.invalidateToken(track.id)
+                        runCatching { app.youtubeSession.markExpired() }
                         app.youtubeSessionExpired.emit(Unit)
                     }
                     throw error
@@ -126,8 +132,11 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
             throw error
         } catch (error: Exception) {
             ensureActive()
-            inputData.getString("id")?.let(YouTube::invalidate)
             val failure = error.audioAccessFailure()
+            inputData.getString("id")?.let {
+                if (failure?.reason == AccessReason.TOKEN_REJECTED) YouTube.invalidateToken(it)
+                else YouTube.invalidate(it)
+            }
             log("download.failed", error)
             if (!error.hasTerminalAudioAccessFailure() && runAttemptCount < 2 && transient(error)) {
                 log("download.retryScheduled")
@@ -221,6 +230,12 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
     }
 
     private fun log(event: String, error: Throwable? = null, extra: Map<String, Long> = emptyMap()) {
+        if (!app.diagnostics.extendedLogs.value) {
+            if (event == "download.failed") app.diagnostics.log(event,
+                labels = error?.audioAccessFailure()?.labels().orEmpty() +
+                    error?.audioResolutionFailure()?.let { mapOf("reason" to it.name) }.orEmpty())
+            return
+        }
         val state = snapshot()
         app.diagnostics.log(event, state.numbers() + extra,
             mapOf("job" to jobLabel, "phase" to state.phase.name, "strategy" to state.strategy) +

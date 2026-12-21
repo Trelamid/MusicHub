@@ -6,6 +6,7 @@ import com.musichub.core.AccessReason
 import com.musichub.core.AccessStatus
 import com.musichub.core.WebAudioException
 import com.musichub.core.WebFallbackStage
+import com.musichub.core.PoTokenFailure
 import com.musichub.core.audioAccessFailure
 import java.io.IOException
 
@@ -20,7 +21,8 @@ internal data class AudioRequestContext(
     val personalizedRequestsEnabled: Boolean
 )
 
-enum class AudioResolutionFailure { SESSION_EXPIRED, BOT, NO_AUDIO_FORMAT, NETWORK, SABR_PROTOCOL, SABR_ACCESS_DENIED, OTHER }
+enum class AudioResolutionFailure { SESSION_EXPIRED, BOT, NO_AUDIO_FORMAT, NETWORK, SABR_PROTOCOL, SABR_ACCESS_DENIED,
+    GENERATION_FAILED, TOKEN_REJECTED, RUNTIME_UNAVAILABLE, OTHER }
 
 class AudioResolutionException(
     val kind: AudioResolutionFailure,
@@ -33,12 +35,13 @@ internal class AudioSourceRouter(
     private val authenticatedSource: AudioSource,
     private val observe: (String, Map<String, Long>, Map<String, String>, Throwable?) -> Unit = { _, _, _, _ -> },
     private val botRetryDelayMs: Long = 5_000L,
-    private val wait: (Long) -> Unit = { Thread.sleep(it) }
+    private val wait: (Long) -> Unit = { Thread.sleep(it) },
+    private val captureExtended: () -> Boolean = { true }
 ) {
     fun resolve(videoId: String, context: AudioRequestContext): AudioStream {
         val cookie = context.sessionCookie?.takeIf { context.personalizedRequestsEnabled }
         val source = if (cookie == null) publicSource else authenticatedSource
-        observe("audio.source.selected", emptyMap(), mapOf("source" to source.name), null)
+        if (captureExtended()) observe("audio.source.selected", emptyMap(), mapOf("source" to source.name), null)
         return try {
             source.resolve(videoId, cookie)
         } catch (error: Exception) {
@@ -49,7 +52,7 @@ internal class AudioSourceRouter(
             val failure = classify(error)
             if (cookie == null || failure.kind != AudioResolutionFailure.BOT) throw failure
 
-            observe("audio.bot.retry.scheduled", mapOf("delayMs" to botRetryDelayMs),
+            if (captureExtended()) observe("audio.bot.retry.scheduled", mapOf("delayMs" to botRetryDelayMs),
                 mapOf("source" to source.name), error)
             try {
                 wait(botRetryDelayMs)
@@ -69,9 +72,12 @@ internal class AudioSourceRouter(
         if (error is AudioResolutionException) return error
         val access = error.audioAccessFailure()
         val kind = when {
+            access?.reason == AccessReason.BOT -> AudioResolutionFailure.BOT
             access?.status == AccessStatus.LOGIN_REQUIRED || access?.reason == AccessReason.LOGIN ->
                 AudioResolutionFailure.SESSION_EXPIRED
-            access?.reason == AccessReason.BOT -> AudioResolutionFailure.BOT
+            access?.reason == AccessReason.GENERATION_FAILED -> AudioResolutionFailure.GENERATION_FAILED
+            access?.reason == AccessReason.TOKEN_REJECTED -> AudioResolutionFailure.TOKEN_REJECTED
+            access?.reason == AccessReason.RUNTIME_UNAVAILABLE -> AudioResolutionFailure.RUNTIME_UNAVAILABLE
             access?.reason == AccessReason.SABR_PROTOCOL -> AudioResolutionFailure.SABR_PROTOCOL
             access?.reason == AccessReason.SABR_ACCESS_DENIED -> AudioResolutionFailure.SABR_ACCESS_DENIED
             error is AudioAccessException -> AudioResolutionFailure.OTHER
@@ -102,6 +108,12 @@ fun Throwable.audioResolutionFailure(): AudioResolutionFailure? {
     repeat(12) {
         val error = current ?: return null
         if (error is AudioResolutionException) return error.kind
+        if (error is PoTokenFailure) return when (error) {
+            is PoTokenFailure.SessionExpired -> AudioResolutionFailure.SESSION_EXPIRED
+            is PoTokenFailure.GenerationFailed -> AudioResolutionFailure.GENERATION_FAILED
+            is PoTokenFailure.TokenRejected -> AudioResolutionFailure.TOKEN_REJECTED
+            is PoTokenFailure.RuntimeUnavailable -> AudioResolutionFailure.RUNTIME_UNAVAILABLE
+        }
         current = error.cause?.takeUnless { it === error }
     }
     return null

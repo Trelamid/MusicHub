@@ -51,6 +51,10 @@ class DiagnosticsTest {
             assertTrue(Diagnostics(context).extendedLogs.value)
             diagnostics.logYouTubeResponse("html", 200, "text/html", 7, "fixture")
             assertTrue(dump.readText().contains("fixture"))
+            diagnostics.logYouTubeResponse("html", 200, "application/json", 100,
+                """{"poToken":"secret-proof","cookie":"secret-cookie","sapisid":"secret-sid","authorization":"secret-auth","url":"https://example.test/?pot=secret-url"}""")
+            val redacted = dump.readText()
+            assertFalse(redacted.contains("secret-"))
             // Simulate a large journal without thousands of synchronous writes.
             journal.appendText(("x".repeat(1023) + "\n").repeat(6 * 1024))
             diagnostics.log("playback.started", labels = mapOf("attemptId" to "latest"))

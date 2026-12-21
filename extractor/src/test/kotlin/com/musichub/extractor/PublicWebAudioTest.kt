@@ -2,6 +2,10 @@ package com.musichub.extractor
 
 import com.musichub.core.WebAudioException
 import com.musichub.core.WebFallbackStage
+import com.musichub.core.PoToken
+import com.musichub.core.PoTokenBinding
+import com.musichub.core.PoTokenBindingKind
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -111,5 +115,18 @@ class PublicWebAudioTest {
             it.getString("url")
         }
         assertEquals(audio, source.url)
+    }
+
+    @Test fun suppliedTokenIsAppliedOnlyToValidatedAuthenticatedMedia() {
+        val token = PoToken("fixture-token", PoTokenBinding(PoTokenBindingKind.VISITOR_DATA, "fixture"), 2_000)
+        val stream = com.musichub.core.AudioStream(audio, 1234, 128, expiresAtEpochSeconds = 3_000)
+        val updated = stream.withPoToken(token)
+        assertEquals("fixture-token", updated.url.toHttpUrlOrNull()?.queryParameter("pot"))
+        assertEquals(1940L, updated.expiresAtEpochSeconds)
+        assertEquals(audio, stream.url)
+        assertFailsWith<WebAudioException> {
+            com.musichub.core.AudioStream("https://example.test/videoplayback?x=1", 1, 128)
+                .withPoToken(token)
+        }
     }
 }

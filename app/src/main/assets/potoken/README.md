@@ -3,7 +3,7 @@
 The application does not ship a generator. Supply a compatible, self-contained
 CommonJS script at `app/src/main/assets/potoken/generator.bundle.js`.
 The existing experimental runtime is enabled with
-`-Pmusichub.nodeRuntime=true` (ARM64 only, Node.js 18.20.4). The default build
+`-Pmusichub.nodeRuntime=true` (ARM64 only, Node.js 24.22.1). The default build
 and a missing asset both return `RUNTIME_UNAVAILABLE` for authenticated
 resolution. The public audio path does not use this runtime.
 

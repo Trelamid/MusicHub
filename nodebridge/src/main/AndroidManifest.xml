@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Node runs in its own process: node::Start() is once-per-process and
+             process.exit() ends the process, so stop/restart = recycle ":node". -->
+        <service
+            android:name=".NodeRuntimeService"
+            android:exported="false"
+            android:process=":node" />
+    </application>
+</manifest>

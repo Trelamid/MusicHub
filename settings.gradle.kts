@@ -21,4 +21,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "MusicHub"
-include(":app", ":core", ":extractor")
+include(":app", ":core", ":extractor", ":nodebridge")

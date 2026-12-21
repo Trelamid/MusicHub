@@ -1,0 +1,18 @@
+{
+  "name": "potoken-bundle",
+  "private": true,
+  "scripts": {
+    "build": "node build.mjs",
+    "smoke": "node smoke.js"
+  },
+  "dependencies": {
+    "axios": "^1.20.0",
+    "bgutils-js": "^4.0.3",
+    "jsdom": "^29.1.1",
+    "proxy-agent": "^8.0.2",
+    "youtubei.js": "^18.1.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.0"
+  }
+}

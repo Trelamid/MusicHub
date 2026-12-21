@@ -1,9 +1,11 @@
 package com.musichub
 
+import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
-import androidx.room.Room
 import android.os.Build
+import android.os.Process
+import androidx.room.Room
 import com.musichub.data.ArtworkStore
 import com.musichub.data.SettingsStore
 import com.musichub.data.Library
@@ -26,6 +28,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import java.io.File
 
 class MusicHubApp : Application() {
     val database by lazy { Room.databaseBuilder(this, MusicDatabase::class.java, "music.db").build() }
@@ -49,6 +52,8 @@ class MusicHubApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Application.onCreate also runs in secondary processes. Keep app services in the main process.
+        if (!isMainProcess()) return
         @Suppress("DEPRECATION")
         val version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
         diagnostics.log("app.start", mapOf("sdk" to Build.VERSION.SDK_INT.toLong()),
@@ -70,6 +75,17 @@ class MusicHubApp : Application() {
                 diagnostics.log("library.reconcile.failed", error = error)
             }
         }
+    }
+
+    private fun isMainProcess(): Boolean {
+        val processName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            Application.getProcessName()
+        } else {
+            val manager = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            manager?.runningAppProcesses?.firstOrNull { it.pid == Process.myPid() }?.processName
+                ?: runCatching { File("/proc/self/cmdline").readText().substringBefore('\u0000') }.getOrNull()
+        }
+        return processName != null && processName == applicationInfo.processName
     }
 }
 

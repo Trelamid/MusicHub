@@ -34,6 +34,11 @@ internal class SabrProto {
         integer(field.toLong() shl 3)
         integer(value)
     }
+    fun float(field: Int, value: Float) {
+        integer((field.toLong() shl 3) or 5L)
+        val bits = value.toRawBits()
+        for (shift in 0..24 step 8) out.write((bits ushr shift) and 255)
+    }
     fun bytes(field: Int, value: ByteArray) {
         integer((field.toLong() shl 3) or 2L)
         integer(value.size.toLong())
@@ -210,11 +215,23 @@ class SabrSession(private val format: AudioDelivery.Sabr, private val expectedBy
                     val web = format.webContext
                     web.language?.let { text(1, it) }
                     web.region?.let { text(2, it) }
+                    web.deviceMake?.let { text(12, it) }
+                    web.deviceModel?.let { text(13, it) }
                     number(16, 1)
                     text(17, format.clientVersion)
                     web.osName?.let { text(18, it) }
                     web.osVersion?.let { text(19, it) }
                     web.acceptLanguage?.let { text(21, it) }
+                    web.acceptRegion?.let { text(22, it) }
+                    web.screenWidthPoints?.let { number(37, it) }
+                    web.screenHeightPoints?.let { number(38, it) }
+                    web.screenWidthInches?.let { float(39, it) }
+                    web.screenHeightInches?.let { float(40, it) }
+                    web.screenPixelDensity?.let { number(41, it) }
+                    web.clientFormFactor?.let { number(46, it) }
+                    web.windowWidthPoints?.let { number(55, it) }
+                    web.windowHeightPoints?.let { number(56, it) }
+                    web.screenDensityFloat?.let { float(65, it) }
                     web.utcOffsetMinutes?.let { number(67, it) }
                     web.timeZone?.let { text(80, it) }
                 }

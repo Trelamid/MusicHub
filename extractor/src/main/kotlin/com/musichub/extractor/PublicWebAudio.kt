@@ -386,14 +386,34 @@ private fun sabrWebContext(client: JsonObject): SabrWebContext {
     fun field(key: String) = client.getString(key)?.takeIf {
         it.isNotBlank() && it.length <= 128 && it.none(Char::isISOControl)
     }
+    fun integer(key: String, range: LongRange): Long? =
+        (client[key] as? Number)?.let { number ->
+            val value = number.toLong()
+            value.takeIf { it in range && number.toDouble() == it.toDouble() }
+        }
+    fun decimal(key: String, max: Float): Float? =
+        (client[key] as? Number)?.toFloat()?.takeIf { it.isFinite() && it > 0f && it <= max }
+    // Only copy attributes supplied by this bootstrap. Do not invent missing device properties.
     return SabrWebContext(
         language = field("hl"),
         region = field("gl"),
         osName = field("osName"),
         osVersion = field("osVersion"),
         acceptLanguage = AUTH_WEB_ACCEPT_LANGUAGE,
-        utcOffsetMinutes = (client["utcOffsetMinutes"] as? Number)?.toLong()?.takeIf { it in -840..840 },
-        timeZone = field("timeZone")
+        utcOffsetMinutes = integer("utcOffsetMinutes", -840L..840L),
+        timeZone = field("timeZone"),
+        deviceMake = field("deviceMake"),
+        deviceModel = field("deviceModel"),
+        acceptRegion = field("acceptRegion"),
+        screenWidthPoints = integer("screenWidthPoints", 1L..100_000L),
+        screenHeightPoints = integer("screenHeightPoints", 1L..100_000L),
+        screenWidthInches = decimal("screenWidthInches", 1000f),
+        screenHeightInches = decimal("screenHeightInches", 1000f),
+        screenPixelDensity = integer("screenPixelDensity", 1L..100_000L),
+        clientFormFactor = integer("clientFormFactor", 0L..2L),
+        windowWidthPoints = integer("windowWidthPoints", 1L..100_000L),
+        windowHeightPoints = integer("windowHeightPoints", 1L..100_000L),
+        screenDensityFloat = decimal("screenDensityFloat", 1000f)
     )
 }
 

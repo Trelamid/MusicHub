@@ -12,7 +12,19 @@ data class SabrWebContext(
     val osVersion: String? = null,
     val acceptLanguage: String? = null,
     val utcOffsetMinutes: Long? = null,
-    val timeZone: String? = null
+    val timeZone: String? = null,
+    val deviceMake: String? = null,
+    val deviceModel: String? = null,
+    val acceptRegion: String? = null,
+    val screenWidthPoints: Long? = null,
+    val screenHeightPoints: Long? = null,
+    val screenWidthInches: Float? = null,
+    val screenHeightInches: Float? = null,
+    val screenPixelDensity: Long? = null,
+    val clientFormFactor: Long? = null,
+    val windowWidthPoints: Long? = null,
+    val windowHeightPoints: Long? = null,
+    val screenDensityFloat: Float? = null
 )
 
 /** Describes a representation's delivery without coupling metadata to a direct file URL. */

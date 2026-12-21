@@ -77,7 +77,19 @@ class SabrAudioTransport(context: Context, private val diagnostics: Diagnostics)
                     "hasProofInUrl" to (url.queryParameter("pot")?.isNotEmpty() == true).toString(),
                     "hasLanguage" to (format.webContext.language != null).toString(),
                     "hasRegion" to (format.webContext.region != null).toString(),
-                    "hasOs" to (format.webContext.osName != null).toString()))
+                    "hasOs" to (format.webContext.osName != null).toString(),
+                    "hasDeviceMake" to (format.webContext.deviceMake != null).toString(),
+                    "hasDeviceModel" to (format.webContext.deviceModel != null).toString(),
+                    "hasAcceptRegion" to (format.webContext.acceptRegion != null).toString(),
+                    "hasScreenSize" to (format.webContext.screenWidthPoints != null &&
+                        format.webContext.screenHeightPoints != null).toString(),
+                    "hasScreenInches" to (format.webContext.screenWidthInches != null &&
+                        format.webContext.screenHeightInches != null).toString(),
+                    "hasScreenDensity" to (format.webContext.screenPixelDensity != null ||
+                        format.webContext.screenDensityFloat != null).toString(),
+                    "hasWindowSize" to (format.webContext.windowWidthPoints != null &&
+                        format.webContext.windowHeightPoints != null).toString(),
+                    "hasFormFactor" to (format.webContext.clientFormFactor != null).toString()))
         }
         return Request.Builder().url(url)
             .header("Accept", "application/vnd.yt-ump")

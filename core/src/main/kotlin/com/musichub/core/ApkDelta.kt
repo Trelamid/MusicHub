@@ -6,7 +6,7 @@ import java.io.RandomAccessFile
 import java.security.MessageDigest
 import java.util.zip.GZIPInputStream
 
-const val MAX_UPDATE_BYTES = 128L * 1024 * 1024
+const val MAX_UPDATE_BYTES = 256L * 1024 * 1024
 private val deltaMagic = "MHDELTA1".toByteArray(Charsets.US_ASCII)
 private val shaPattern = Regex("[0-9a-f]{64}")
 

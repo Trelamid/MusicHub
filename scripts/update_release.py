@@ -17,7 +17,7 @@ import zlib
 REPO = "Trelamid/MusicHub"
 PACKAGE = "com.musichub"
 APK = "MusicHub.apk"
-LIMIT = 128 * 1024 * 1024
+LIMIT = 256 * 1024 * 1024
 META_LIMIT = 256 * 1024
 BLOCK = 4096
 MOD = 65521
